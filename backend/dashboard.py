@@ -25,13 +25,17 @@ def robot_view(store, entry, broker_online):
         status = "Offline"
     elif state in config.CLEANING_STATES:
         status = "Cleaning"
+    elif state == "Paused":
+        status = "Paused"
     else:
         status = "Idle" if state == "Idle" else "Maintenance"
     sector = payload.get("current_sector")
     total = payload.get("total_sectors")
     in_sector = type(sector) is int and sector >= 0
+    supports_pause = payload.get("pause_at_sector_boundary") is True
+    has_next_sector = in_sector and type(total) is int and sector + 1 < total
     progress = None
-    if status == "Cleaning" and in_sector and type(total) is int and total > 0:
+    if status in {"Cleaning", "Paused"} and in_sector and type(total) is int and total > 0:
         progress = min(100, round(100 * sector / total))
     cycle = store.latest(entry["id"], "cycle_summary")
     if status == "Idle" and cycle and cycle["ts"] <= row["ts"]:
@@ -43,6 +47,7 @@ def robot_view(store, entry, broker_online):
     return {
         "id": entry["id"], "name": entry["name"], "currentSiteId": entry["siteId"],
         "currentSite": config.SITES[entry["siteId"]]["name"], "status": status, "online": online,
+        "supportsPause": supports_pause, "canPause": supports_pause and status == "Cleaning" and has_next_sector,
         "edgeState": state, "lastSeen": iso(row["ts"]) if row else None, "lastCommand": command,
         "batteryPct": None, "waterTankPct": None, "progressPct": progress,
         "section": f"Sector {sector + 1}" if in_sector else "—",
@@ -124,7 +129,7 @@ def snapshot(store, broker_online, weather):
     devices = [{
         "id": robot["id"], "siteId": robot["currentSiteId"], "siteName": robot["currentSite"],
         "type": "Solar Sweeper Robot",
-        "status": robot["status"] if robot["status"] in {"Cleaning", "Emergency Stopped", "Offline"} else
+        "status": robot["status"] if robot["status"] in {"Cleaning", "Paused", "Emergency Stopped", "Offline"} else
         "Warning" if robot["status"] == "Maintenance" else "Online",
         "lastSeen": robot["lastSeen"], "batteryPct": None, "signalStrengthPct": None,
         "firmwareVersion": "—", "notes": f"Edge state: {robot['edgeState'] or 'Waiting for heartbeat'}",

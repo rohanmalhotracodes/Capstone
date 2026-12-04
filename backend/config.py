@@ -43,6 +43,8 @@ for entries, kinds in (
 
 COMMANDS = {
     "start": ("cmd/start_clean", 1),
+    "pause": ("cmd/pause", 1),
+    "resume": ("cmd/resume", 1),
     "stop": ("cmd/abort", 2),
     "reset": ("cmd/reset", 1),
 }

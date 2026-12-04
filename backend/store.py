@@ -128,6 +128,8 @@ class Store:
         latched = payload.get("estop_latched")
         success = (
             action == "start" and state in config.CLEANING_STATES and payload.get("run_id") == row["id"]
+            or action == "pause" and state == "Paused" and latched is False
+            or action == "resume" and state == "Inspection" and latched is False
             or action == "stop" and latched is True and state in {"Error", "Hardware_Fault"}
             or action == "reset" and latched is False and state == "Idle"
         )

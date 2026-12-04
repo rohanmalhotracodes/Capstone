@@ -147,7 +147,10 @@ export function SolarDataProvider({ children }: { children: ReactNode }) {
     try {
       const result = await api<RobotCommand>(`/robots/${encodeURIComponent(id)}/commands/${action}`, { method: "POST" });
       if (result.status === "Confirmed") {
-        const labels = { start: "Cleaning started", stop: "Emergency stop confirmed", reset: "Fault reset confirmed" };
+        const labels = {
+          start: "Cleaning started", pause: "Cleaning paused", resume: "Cleaning resumed",
+          stop: "Emergency stop confirmed", reset: "Fault reset confirmed"
+        };
         addToast(labels[action], `${id} reported the requested state.`, action === "stop" ? "warning" : "success");
       } else {
         const message = action === "stop" ? "Use the local emergency stop and check the machine." : "Check the robot state before retrying.";

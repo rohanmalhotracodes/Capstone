@@ -1,25 +1,33 @@
-import { Play } from "lucide-react";
+import { Pause, Play } from "lucide-react";
 import { useState } from "react";
-import type { CleaningRobot } from "../types/robot";
+import type { CleaningRobot, RobotAction } from "../types/robot";
 import { formatDateTime, formatMeasurement } from "../utils/format";
 import { StatusBadge } from "./StatusBadge";
 
 interface RobotCardProps {
   robot: CleaningRobot;
   timeZone: string;
-  onStart: (robotId: string) => Promise<void>;
+  onCommand: (robotId: string, action: RobotAction) => Promise<void>;
 }
 
-export function RobotCard({ robot, timeZone, onStart }: RobotCardProps) {
-  const [sending, setSending] = useState(false);
-  const command = robot.lastCommand;
+const actionLabels = { start: "Start Cleaning", pause: "Pause Cleaning", resume: "Resume Cleaning" };
 
-  async function start() {
-    setSending(true);
+export function RobotCard({ robot, timeZone, onCommand }: RobotCardProps) {
+  const [sending, setSending] = useState<keyof typeof actionLabels | null>(null);
+  const command = robot.lastCommand;
+  const pending = sending ?? (command?.status === "Pending" ? command.action : null);
+  const action = robot.status === "Paused" ? "resume" :
+    robot.supportsPause && (robot.status === "Cleaning" || pending === "start") ? "pause" : "start";
+  const available = action === "pause" ? robot.canPause :
+    action === "resume" ? robot.supportsPause : robot.status === "Idle";
+  const Icon = action === "pause" ? Pause : Play;
+
+  async function send() {
+    setSending(action);
     try {
-      await onStart(robot.id);
+      await onCommand(robot.id, action);
     } finally {
-      setSending(false);
+      setSending(null);
     }
   }
 
@@ -45,11 +53,11 @@ export function RobotCard({ robot, timeZone, onStart }: RobotCardProps) {
         </div>
       ) : null}
       {command ? <p className="mt-3 text-sm text-slate-600">Last command · {command.action} · {command.status}</p> : null}
-      <button type="button" disabled={sending || !robot.online || robot.status !== "Idle" || command?.status === "Pending"}
-        onClick={start}
+      <button type="button" disabled={Boolean(pending) || !robot.online || !available}
+        onClick={send}
         className="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:bg-slate-300">
-        <Play className="h-4 w-4" />
-        {sending ? "Awaiting edge…" : "Start Cleaning"}
+        <Icon className="h-4 w-4" />
+        {pending === "pause" ? "Pausing after this sector…" : actionLabels[action]}
       </button>
     </article>
   );
