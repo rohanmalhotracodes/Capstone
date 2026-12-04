@@ -21,7 +21,12 @@ from .store import Store, now_ms
 from .weather import forecasts
 
 COOKIE = "solar_sweeper_session"
-USER = {"email": config.EMAIL, "name": "Solar Sweeper Operator", "role": "Operations Lead"}
+USER = {
+    "email": config.EMAIL,
+    "name": "Shrestha Bhowmick" if config.DEMO else "Solar Sweeper Operator",
+    "role": "Operations Lead",
+    "avatarUrl": "/profile/operator.png" if config.DEMO else None,
+}
 
 
 async def refresh_weather(app):
@@ -42,14 +47,23 @@ async def run_demo(store):
 async def lifespan(app):
     store = app.state.store = Store()
     bridge = app.state.bridge = MqttBridge(store)
-    app.state.weather = config.REGISTRY.get("weather", []) if config.DEMO and not config.WEATHER_KEY else []
     app.state.failed_logins = deque()
-    bridge.start()
-    tasks = [asyncio.create_task(refresh_weather(app))]
-    if config.DEMO:
-        demo.seed(store, now_ms())
-        tasks.append(asyncio.create_task(run_demo(store)))
+    tasks = []
     try:
+        app.state.weather = []
+        app.state.soiling_study = None
+        if config.RECORDING:
+            demo.seed_recording(store)
+            app.state.weather = demo.recorded_weather(store)
+            if study_file := config.RECORDING.get("soilingStudy"):
+                app.state.soiling_study = json.loads((config.ROOT / "datasets" / study_file).read_text())
+        else:
+            app.state.weather = config.REGISTRY.get("weather", []) if config.DEMO and not config.WEATHER_KEY else []
+            tasks.append(asyncio.create_task(refresh_weather(app)))
+            if config.DEMO:
+                demo.seed(store, now_ms())
+                tasks.append(asyncio.create_task(run_demo(store)))
+        bridge.start()
         yield
     finally:
         for task in tasks:
@@ -139,7 +153,8 @@ async def logout(request: Request, response: Response):
 
 def current_snapshot(state):
     with state.store.lock:
-        return snapshot(state.store, state.bridge.ready.is_set(), state.weather)
+        return {**snapshot(state.store, state.bridge.ready.is_set(), state.weather),
+                "soilingStudy": state.soiling_study}
 
 
 @api.get("/dashboard", dependencies=[Depends(authorized)])
@@ -152,9 +167,16 @@ async def telemetry_history(meter_id: str, request: Request):
     meter = config.METERS.get(meter_id)
     if not meter:
         raise HTTPException(404, "Meter not found")
-    rows = request.app.state.store.query(
+    store = request.app.state.store
+    end = now_ms()
+    if meter.get("recorded"):
+        latest = store.latest(meter_id, "power")
+        if latest is None:
+            return []
+        end = latest["ts"]
+    rows = store.query(
         "SELECT * FROM events WHERE kind='power' AND device=? AND ts BETWEEN ? AND ? ORDER BY ts DESC LIMIT 3600",
-        (meter_id, now_ms() - 3600_000, now_ms()),
+        (meter_id, end - 3600_000, end),
     )
     return [{**telemetry_view(row, meter), "time": iso(row["ts"])} for row in reversed(rows)]
 
@@ -165,7 +187,7 @@ def generation(request: Request, days: Literal["1", "7", "30"] = "1", siteId: st
         raise HTTPException(404, "Site not found")
     store = request.app.state.store
     zone = ZoneInfo(preferences(store)["timezone"])
-    end = datetime.now(zone).date()
+    end = (datetime.fromisoformat(config.RECORDING["end"]).astimezone(zone) if config.RECORDING else datetime.now(zone)).date()
     points, _, _ = aggregate(store, end - timedelta(days=int(days) - 1), end, zone, siteId, hourly=days == "1")
     return [{"time": p["label"], "actualPower": p["generated"], "expectedPower": p["expected"], "lossPct": p["lossPct"]}
             for p in points]

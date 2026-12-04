@@ -1,6 +1,7 @@
-import { Lock, Mail, ShieldCheck, SunMedium } from "lucide-react";
+import { Lock, Mail, ShieldCheck } from "lucide-react";
 import { FormEvent, useEffect, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import solarSweeperMark from "../assets/mark-for-light-bg.svg";
 import solarFieldImage from "../assets/solar-field-login.jpg";
 import { useAuth } from "../hooks/useAuth";
 import { api } from "../services/api";
@@ -59,12 +60,10 @@ export function LoginPage() {
       <section className="flex items-center justify-center px-4 py-10 sm:px-8">
         <div className="w-full max-w-md">
           <div className="mb-7 text-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-600/20">
-              <SunMedium className="h-7 w-7" />
-            </div>
+            <img src={solarSweeperMark} alt="" className="mx-auto h-14 w-14 object-contain" />
             <h1 className="mt-4 text-3xl font-bold text-slate-950">Solar Sweeper</h1>
             <p className="mt-2 text-sm leading-6 text-slate-600">
-              Autonomous Solar Panel Monitoring & Cleaning Platform
+              Solar monitoring and cleaning
             </p>
           </div>
 

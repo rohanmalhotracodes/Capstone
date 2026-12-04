@@ -1,15 +1,15 @@
 import {
-  AlertTriangle,
-  BatteryCharging,
+  BellRing,
   Bot,
-  Building2,
-  CircleGauge,
-  Gauge,
   PanelsTopLeft,
-  Zap
+  PlugZap,
+  RadioTower,
+  Sparkles,
+  TrendingDown
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Area, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import solarSweeperMark from "../assets/mark-for-light-bg.svg";
 import { ChartCard } from "../components/ChartCard";
 import { Drawer } from "../components/Drawer";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
@@ -24,7 +24,7 @@ import { formatDateTime, formatKw, formatMw, formatPercent } from "../utils/form
 const timeframeOptions: Timeframe[] = ["Today", "7 Days", "30 Days"];
 
 export function OverviewPage() {
-  const { loading, summary, sites, activities, settings } = useSolarData();
+  const { loading, summary, sites, activities, settings, recording } = useSolarData();
   const [timeframe, setTimeframe] = useState<Timeframe>("Today");
   const [selectedSiteId, setSelectedSiteId] = useState<string | null>(null);
   const selectedSite = sites.find((site) => site.id === selectedSiteId);
@@ -41,8 +41,7 @@ export function OverviewPage() {
   return (
     <div>
       <PageHeader
-        title="Solar Sweeper"
-        description="Autonomous Solar Panel Monitoring & Cleaning Platform"
+        description="Solar monitoring and cleaning"
       />
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-6">
@@ -50,42 +49,42 @@ export function OverviewPage() {
           title="Total Solar Sites"
           value={String(summary.totalSites)}
           subtitle="Registered sites"
-          icon={Building2}
+          icon={SolarSiteIcon}
           tone="blue"
         />
         <StatCard
           title="Active Devices"
           value={String(summary.activeDevices)}
           subtitle="Reporting devices"
-          icon={BatteryCharging}
+          icon={RadioTower}
           tone="green"
         />
         <StatCard
-          title="Current Power Generation"
+          title={recording ? "Last Recorded Power" : "Current Power Generation"}
           value={formatMw(summary.currentPowerMw)}
-          subtitle="Across monitored sites"
-          icon={Zap}
+          subtitle={recording ? formatDateTime(recording.end, settings.timezone) : "Across monitored sites"}
+          icon={PlugZap}
           tone="blue"
         />
         <StatCard
           title="Estimated Power Loss"
           value={formatPercent(summary.estimatedPowerLossPct)}
           subtitle={prioritySite?.name ?? "Across monitored sites"}
-          icon={CircleGauge}
+          icon={TrendingDown}
           tone="amber"
         />
         <StatCard
           title="Active Alerts"
           value={String(summary.activeAlerts)}
           subtitle="Unresolved events"
-          icon={AlertTriangle}
+          icon={BellRing}
           tone={summary.activeAlerts > 0 ? "red" : "green"}
         />
         <StatCard
           title="Cleaning Robots Active"
           value={String(summary.cleaningRobotsActive)}
           subtitle="Autonomous sweepers"
-          icon={Bot}
+          icon={CleaningRobotIcon}
           tone="green"
         />
       </div>
@@ -93,7 +92,7 @@ export function OverviewPage() {
       <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(320px,0.9fr)]">
         <ChartCard
           title="Energy Generation vs Expected"
-          description="Energy integrated from available meter samples in each interval."
+          description={recording ? "Recorded NIST DC energy compared with modeled output." : "Energy integrated from available meter samples in each interval."}
           actions={
             <div className="flex rounded-lg border border-slate-200 bg-slate-50 p-1">
               {timeframeOptions.map((option) => (
@@ -105,7 +104,7 @@ export function OverviewPage() {
                     timeframe === option ? "bg-blue-600 text-white shadow-sm" : "text-slate-600 hover:bg-white"
                   }`}
                 >
-                  {option}
+                  {recording && option === "Today" ? "Latest Day" : option}
                 </button>
               ))}
             </div>
@@ -129,8 +128,8 @@ export function OverviewPage() {
                   labelFormatter={(label) => String(label)}
                 />
                 <Legend />
-                <Line yAxisId="power" type="monotone" dataKey="expectedPower" name="Expected Power" stroke="#0f766e" strokeWidth={3} dot={false} />
-                <Line yAxisId="power" type="monotone" dataKey="actualPower" name="Actual Power" stroke="#2563eb" strokeWidth={3} dot={false} />
+                <Line yAxisId="power" type="monotone" dataKey="expectedPower" name="Expected Energy" stroke="#0f766e" strokeWidth={3} dot={false} />
+                <Line yAxisId="power" type="monotone" dataKey="actualPower" name="Actual Energy" stroke="#2563eb" strokeWidth={3} dot={false} />
                 <Area yAxisId="loss" type="monotone" dataKey="lossPct" name="Power Loss" stroke="#d97706" fill="#fef3c7" />
               </ComposedChart>
             </ResponsiveContainer>
@@ -169,7 +168,7 @@ export function OverviewPage() {
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(320px,0.8fr)]">
-        <ChartCard title="Solar Site Status" description="Click a site to inspect live operating status.">
+        <ChartCard title="Solar Site Status" description="Select a site for production and equipment details.">
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {sites.map((site) => (
               <button
@@ -238,7 +237,7 @@ export function OverviewPage() {
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <GaugeMetric label="Location" value={selectedSite.location} />
-              <GaugeMetric label="Current Production" value={formatMw(selectedSite.currentProductionMw)} />
+              <GaugeMetric label={selectedSite.recorded ? "Last Recorded Power" : "Current Production"} value={formatMw(selectedSite.currentProductionMw)} />
               <GaugeMetric label="Expected Production" value={formatMw(selectedSite.expectedProductionMw)} />
               <GaugeMetric label="Power Loss" value={formatPercent(selectedSite.powerLossPct)} />
               <GaugeMetric label="Panels" value={selectedSite.panels.toLocaleString()} />
@@ -257,6 +256,19 @@ export function OverviewPage() {
         ) : null}
       </Drawer>
     </div>
+  );
+}
+
+function SolarSiteIcon({ className }: { className: string }) {
+  return <img src={solarSweeperMark} alt="" className={`${className} object-contain`} />;
+}
+
+function CleaningRobotIcon({ className }: { className: string }) {
+  return (
+    <span className={`${className} relative block`}>
+      <Bot className="absolute bottom-0 left-0 size-4" />
+      <Sparkles className="absolute right-0 top-0 size-3" />
+    </span>
   );
 }
 

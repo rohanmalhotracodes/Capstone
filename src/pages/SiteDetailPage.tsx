@@ -59,8 +59,8 @@ export function SiteDetailPage() {
   return (
     <div>
       <PageHeader
-        title={site.name}
-        description={`${site.location} - ${site.panels.toLocaleString()} panels monitored through ESP32 controllers, meters, sensors, and Solar Sweeper robots.`}
+        description={site.recorded ? `${site.location} · ${site.panels.toLocaleString()} panels · NIST research array` :
+          `${site.location} · ${site.totalDevices} registered devices`}
         actions={
           <Link
             to="/sites"
@@ -74,18 +74,18 @@ export function SiteDetailPage() {
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <Metric icon={Zap} label="Installed Capacity" value={formatMw(site.capacityMw)} />
-        <Metric icon={Gauge} label="Current Generation" value={formatMw(site.currentProductionMw)} />
+        <Metric icon={Gauge} label={site.recorded ? "Last Recorded Power" : "Current Generation"} value={formatMw(site.currentProductionMw)} />
         <Metric icon={PanelsTopLeft} label="Expected Generation" value={formatMw(site.expectedProductionMw)} />
         <Metric icon={Thermometer} label="Efficiency" value={formatPercent(site.powerLossPct === null ? null : 100 - site.powerLossPct)} />
         <Metric icon={CloudSun} label="Estimated Power Loss" value={formatPercent(site.powerLossPct)} />
         <Metric icon={PanelsTopLeft} label="Panels" value={site.panels.toLocaleString()} />
-        <Metric icon={Bot} label="Device Status" value={`${site.onlineDevices}/${site.totalDevices} online`} />
+        <Metric icon={Bot} label="Device Status" value={site.recorded ? "Recorded meter" : `${site.onlineDevices}/${site.totalDevices} online`} />
         <Metric icon={Droplets} label="Cleaning Status" value={site.cleaningStatus} />
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(320px,0.8fr)]">
-        <ChartCard title="Generation Chart" description="Actual vs expected generation across the current day.">
-          {chartData.length === 0 ? <p className="text-sm text-slate-500">{generationError ?? "No meter samples today."}</p> : null}
+        <ChartCard title="Generation Chart" description={site.recorded ? "Actual vs modeled generation on the latest recorded day." : "Actual vs expected generation across the current day."}>
+          {chartData.length === 0 ? <p className="text-sm text-slate-500">{generationError ?? "No meter samples for this site."}</p> : null}
           <div className="h-80">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={chartData} margin={{ top: 10, right: 24, left: 0, bottom: 0 }}>

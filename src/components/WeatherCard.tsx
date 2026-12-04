@@ -14,15 +14,15 @@ export function WeatherCard({ weather }: { weather: WeatherSnapshot }) {
             {weather.condition}
           </p>
         </div>
-        <p className="text-3xl font-bold text-slate-950">{weather.temperatureC}C</p>
+        <p className="text-3xl font-bold text-slate-950">{weather.temperatureC} °C</p>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
-        <WeatherMetric icon={Droplets} label="Humidity" value={`${weather.humidityPct}%`} />
-        <WeatherMetric icon={Wind} label="Wind" value={`${weather.windKph} kph`} />
-        <WeatherMetric icon={CloudRain} label="Rain Chance" value={formatMeasurement(weather.precipitationChancePct, "%")} />
+        {!weather.observedAt && <WeatherMetric icon={Droplets} label="Humidity" value={formatMeasurement(weather.humidityPct, "%")} />}
+        <WeatherMetric icon={Wind} label="Wind" value={formatMeasurement(weather.windKph, " km/h", 1)} />
+        {!weather.observedAt && <WeatherMetric icon={CloudRain} label="Rain Chance" value={formatMeasurement(weather.precipitationChancePct, "%")} />}
         <WeatherMetric icon={Gauge} label="Irradiance" value={formatMeasurement(weather.irradianceWm2, " W/m²")} />
       </div>
-      <p className="mt-4 rounded-lg bg-blue-50 p-3 text-sm leading-6 text-blue-800">{weather.recommendation}</p>
+      {weather.recommendation && <p className="mt-4 rounded-lg bg-blue-50 p-3 text-sm leading-6 text-blue-800">{weather.recommendation}</p>}
     </article>
   );
 }

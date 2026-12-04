@@ -60,7 +60,7 @@ def telemetry_view(row, meter):
         "site": config.SITES[meter["siteId"]]["name"], "device": row["device"],
         "efficiencyPct": round(100 * payload["powerKw"] / payload["expectedPowerKw"], 1) if payload["expectedPowerKw"] > 0 else None,
         "powerLossPct": loss if payload["expectedPowerKw"] > 0 else None,
-        "status": "Offline" if not is_fresh(row, max(60, payload["interval_seconds"] * 3)) else
+        "status": "Offline" if not meter.get("recorded") and not is_fresh(row, max(60, payload["interval_seconds"] * 3)) else
         "Critical" if loss >= 24 else "Warning" if loss >= 18 else "Normal",
     }
 
@@ -137,9 +137,10 @@ def snapshot(store, broker_online, weather):
         devices.append({
             "id": meter["id"], "siteId": meter["siteId"], "siteName": config.SITES[meter["siteId"]]["name"],
             "type": "Energy Meter", "status": "Offline" if not reading or reading["status"] == "Offline" else
-            "Online" if reading["status"] == "Normal" else "Warning",
+            "Recorded" if meter.get("recorded") else "Online" if reading["status"] == "Normal" else "Warning",
             "lastSeen": iso(row["ts"]) if row else None, "batteryPct": None, "signalStrengthPct": None,
-            "firmwareVersion": "—", "notes": "Simulated solar meter" if config.DEMO else "MQTT solar meter",
+            "firmwareVersion": "—", "notes": "NIST campus PV archive" if meter.get("recorded") else
+            "Simulated solar meter" if config.DEMO and "topicPrefix" not in meter else "MQTT solar meter",
         })
 
     history = cleaning_history(store)
@@ -157,13 +158,14 @@ def snapshot(store, broker_online, weather):
         loss = power_loss(expected, actual) if expected and actual is not None else None
         first = readings[0] if readings else {}
         last_cleaning = next((item["date"] for item in history if item["site"] == entry["name"]), None)
-        online = sum(device["status"] != "Offline" for device in site_devices)
+        online = sum(device["status"] not in {"Offline", "Recorded"} for device in site_devices)
+        recorded = any(device["status"] == "Recorded" for device in site_devices)
         state = robot["status"] if robot else "No robot assigned"
-        health = ("Offline" if not online else "Cleaning" if state == "Cleaning" else
+        health = ("Offline" if not (online or recorded) else "Cleaning" if state == "Cleaning" else
                   "Power Loss" if loss is not None and loss >= 18 else
                   "Warning" if any(device["status"] in {"Warning", "Emergency Stopped"} for device in site_devices) else "Normal")
         sites.append({
-            **entry, "onlineDevices": online, "totalDevices": len(site_devices),
+            **entry, "onlineDevices": online, "totalDevices": len(site_devices), "recorded": recorded,
             "currentProductionMw": actual, "expectedProductionMw": expected, "powerLossPct": loss,
             "cleaningStatus": state, "weatherCondition": forecast.get("condition", "Unavailable"), "health": health,
             "ambientTempC": first.get("ambientTempC", forecast.get("temperatureC")), "panelTempC": first.get("panelTempC"),
@@ -175,16 +177,19 @@ def snapshot(store, broker_online, weather):
         "id": row["id"], "timestamp": iso(row["ts"]), "siteId": row["site"], "site": config.SITES[row["site"]]["name"],
         "device": row["device"], "type": row["type"], "message": row["message"], "severity": row["severity"],
         "status": row["status"],
-    } for row in store.query("SELECT * FROM alerts ORDER BY ts DESC") if row["site"] in config.SITES]
+    } for row in store.query("SELECT * FROM alerts ORDER BY ts DESC") if row["site"] in config.SITES
+        and (not config.RECORDING or row["device"] in config.ROBOTS or row["device"] in config.METERS)]
     actual = total(site["currentProductionMw"] for site in sites if site["currentProductionMw"] is not None)
     expected = total(site["expectedProductionMw"] for site in sites if site["expectedProductionMw"] is not None)
     return {
         "mode": "demo" if config.DEMO else "live", "mqttOnline": broker_online,
+        "recording": {key: config.RECORDING[key] for key in ("name", "url", "start", "end")} if config.RECORDING else None,
         "sites": sites, "robots": robots, "devices": devices, "alerts": alerts, "weather": weather,
         "telemetry": telemetry, "cleaningHistory": history, "sectorResults": recent_sector_results(store),
         "settings": preferences(store),
         "connection": {"mqttHost": config.MQTT_HOST, "mqttPort": config.MQTT_PORT,
-                       "weatherProvider": "WeatherAPI" if config.WEATHER_KEY else "Demo forecast" if config.DEMO else "Unconfigured"},
+                       "weatherProvider": "NIST observations" if config.RECORDING else
+                       "WeatherAPI" if config.WEATHER_KEY else "Demo forecast" if config.DEMO else "Unconfigured"},
         "activities": [{"id": str(row["id"]), "timestamp": iso(row["ts"]), "message": row["message"], "tone": row["tone"]}
                        for row in store.query("SELECT * FROM activity ORDER BY ts DESC,id DESC LIMIT 24")],
         "summary": {

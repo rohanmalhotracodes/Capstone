@@ -26,7 +26,6 @@ export function EmergencyStopPage() {
   return (
     <div>
       <PageHeader
-        title="Emergency Stop"
         description="Send a remote emergency stop or clear a recoverable fault."
       />
 

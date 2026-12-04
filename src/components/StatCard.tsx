@@ -1,11 +1,12 @@
 import type { LucideIcon } from "lucide-react";
+import type { ReactElement } from "react";
 
 interface StatCardProps {
   title: string;
   value: string;
   subtitle: string;
   trend?: string;
-  icon: LucideIcon;
+  icon: LucideIcon | ((props: { className: string }) => ReactElement);
   tone?: "blue" | "green" | "amber" | "red" | "slate";
 }
 
@@ -25,8 +26,8 @@ export function StatCard({ title, value, subtitle, trend, icon: Icon, tone = "bl
           <p className="break-words text-sm font-medium leading-5 text-slate-500">{title}</p>
           <p className="mt-2 break-words text-2xl font-bold leading-tight text-slate-950">{value}</p>
         </div>
-        <span className={`flex-none rounded-lg p-2.5 ${toneClasses[tone]}`}>
-          <Icon className="h-5 w-5" />
+        <span aria-hidden="true" className={`flex-none rounded-lg p-2.5 ${toneClasses[tone]}`}>
+          <Icon className="size-5" />
         </span>
       </div>
       <div className="mt-auto space-y-1.5 pt-4 text-sm">

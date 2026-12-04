@@ -7,6 +7,7 @@ export interface SolarSite {
   location: string;
   capacityMw: number;
   panels: number;
+  recorded?: boolean;
   onlineDevices: number;
   totalDevices: number;
   currentProductionMw: number | null;

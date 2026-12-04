@@ -31,7 +31,7 @@ export function SettingsPage() {
 
   return (
     <div>
-      <PageHeader title="Settings" description="Dashboard preferences and connection status." />
+      <PageHeader description="Dashboard preferences and connection status." />
       <form onSubmit={submit} className="grid gap-6 xl:grid-cols-2">
         <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-card">
           <h2 className="font-bold text-slate-950">Dashboard preferences</h2>

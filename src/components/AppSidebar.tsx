@@ -13,7 +13,9 @@ import {
   X
 } from "lucide-react";
 import { NavLink } from "react-router-dom";
+import solarSweeperMark from "../assets/mark-for-dark-bg.svg";
 import { useAuth } from "../hooks/useAuth";
+import { OperatorAvatar } from "./OperatorAvatar";
 
 const navItems = [
   { label: "Overview", path: "/dashboard", icon: LayoutDashboard },
@@ -30,10 +32,11 @@ const navItems = [
 
 interface AppSidebarProps {
   mobileOpen: boolean;
+  recordedTelemetry: boolean;
   onCloseMobile: () => void;
 }
 
-export function AppSidebar({ mobileOpen, onCloseMobile }: AppSidebarProps) {
+export function AppSidebar({ mobileOpen, recordedTelemetry, onCloseMobile }: AppSidebarProps) {
   const { user, logout } = useAuth();
 
   return (
@@ -45,25 +48,25 @@ export function AppSidebar({ mobileOpen, onCloseMobile }: AppSidebarProps) {
         onClick={onCloseMobile}
       />
       <aside
-        className={`print:hidden fixed inset-y-0 left-0 z-40 flex w-72 transform flex-col bg-navy-900 text-white shadow-2xl transition-transform lg:static lg:translate-x-0 ${
+        className={`print:hidden fixed inset-y-0 left-0 z-40 flex w-72 transform flex-col bg-navy-900 text-white shadow-2xl transition-transform lg:static lg:shrink-0 lg:translate-x-0 ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
-          <div>
-            <p className="text-lg font-bold">Solar Sweeper</p>
-            <p className="text-xs text-blue-100">Autonomous Solar Panel Monitoring & Cleaning Platform</p>
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <img src={solarSweeperMark} alt="" className="size-9 shrink-0 object-contain" />
+            <p className="text-lg font-bold leading-6">Solar Sweeper</p>
           </div>
           <button
             type="button"
             aria-label="Close sidebar"
             onClick={onCloseMobile}
-            className="rounded-lg p-2 text-white/70 hover:bg-white/10 hover:text-white lg:hidden"
+            className="shrink-0 rounded-lg p-2 text-white/70 hover:bg-white/10 hover:text-white lg:hidden"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
-        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+        <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4">
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -78,16 +81,14 @@ export function AppSidebar({ mobileOpen, onCloseMobile }: AppSidebarProps) {
                 }
               >
                 <Icon className="h-5 w-5" />
-                {item.label}
+                {recordedTelemetry && item.path === "/telemetry" ? "Telemetry" : item.label}
               </NavLink>
             );
           })}
         </nav>
-        <div className="border-t border-white/10 p-4">
+        <div className="shrink-0 border-t border-white/10 p-4">
           <div className="mb-3 flex items-center gap-3 rounded-lg bg-white/10 p-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-600 text-sm font-bold">
-              AS
-            </div>
+            <OperatorAvatar url={user?.avatarUrl} className="size-10" />
             <div className="min-w-0">
               <p className="truncate text-sm font-bold">{user?.name ?? "Operator"}</p>
               <p className="truncate text-xs text-slate-300">{user?.role ?? "Operations Lead"}</p>

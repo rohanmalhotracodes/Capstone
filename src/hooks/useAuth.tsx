@@ -5,6 +5,7 @@ interface Operator {
   email: string;
   name: string;
   role: string;
+  avatarUrl: string | null;
 }
 
 interface AuthContextValue {

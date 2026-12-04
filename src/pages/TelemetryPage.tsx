@@ -17,7 +17,7 @@ import { formatKw, formatPercent } from "../utils/format";
 const pageSize = 8;
 
 export function TelemetryPage() {
-  const { loading, telemetry: liveReadings, sites, connected, settings } = useSolarData();
+  const { loading, telemetry: liveReadings, sites, connected, settings, recording } = useSolarData();
   const { addToast } = useToast();
   const [query, setQuery] = useState("");
   const [siteFilter, setSiteFilter] = useState("All");
@@ -75,7 +75,9 @@ export function TelemetryPage() {
   const paginated = filtered.slice((page - 1) * pageSize, page * pageSize);
 
   const columns: DataTableColumn<TelemetryReading>[] = [
-    { header: "Timestamp", render: (row) => new Date(row.timestamp).toLocaleTimeString([], { timeZone: settings.timezone }) },
+    { header: "Timestamp", render: (row) => new Date(row.timestamp).toLocaleString([], recording ? {
+      timeZone: settings.timezone, dateStyle: "medium", timeStyle: "short"
+    } : { timeZone: settings.timezone, timeStyle: "medium" }) },
     { header: "Site", accessor: "site" },
     { header: "Device", accessor: "device" },
     { header: "Voltage", render: (row) => `${row.voltage.toFixed(1)} V` },
@@ -117,11 +119,13 @@ export function TelemetryPage() {
   return (
     <div>
       <PageHeader
-        title="Live Telemetry"
-        description="Live telemetry stream for voltage, current, panel temperature, irradiance, efficiency, and power-loss detection."
+        description={recording ? "Recorded DC meter and sensor readings from the NIST campus arrays." :
+          "Live telemetry stream for voltage, current, panel temperature, irradiance, efficiency, and power-loss detection."}
         actions={
           <>
-            <LiveIndicator live={connected && !frozenReadings} label={frozenReadings ? "Paused" : undefined} />
+            {recording ? <a href={recording.url} target="_blank" rel="noreferrer"
+              className="px-2 py-2 text-sm font-semibold text-blue-700">{recording.name}</a> :
+              <LiveIndicator live={connected && !frozenReadings} label={frozenReadings ? "Paused" : undefined} />}
             <button
               type="button"
               onClick={handleExport}
@@ -166,7 +170,7 @@ export function TelemetryPage() {
               ))}
             </select>
           </label>
-          <label className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700">
+          {!recording && <label className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700">
             <span className="inline-flex items-center gap-2">
               <RefreshCcw className="h-4 w-4 text-blue-600" />
               Auto Refresh
@@ -177,7 +181,7 @@ export function TelemetryPage() {
               onChange={(event) => setFrozenReadings(event.target.checked ? null : liveReadings)}
               className="h-4 w-4 rounded border-slate-300 text-blue-600"
             />
-          </label>
+          </label>}
         </div>
         <div className="mt-4">
           <DataTable columns={columns} data={paginated} getRowKey={(row) => row.id} onRowClick={(row) => setSelectedReadingId(row.id)} />

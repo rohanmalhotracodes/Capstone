@@ -16,7 +16,6 @@ export function SitesPage() {
   return (
     <div>
       <PageHeader
-        title="Solar Sites"
         description="Portfolio view of monitored solar fields, cleaning readiness, production, device health, and weather conditions."
       />
       {sites.length === 0 ? (

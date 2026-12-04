@@ -85,7 +85,6 @@ export function AlertsPage() {
   return (
     <div>
       <PageHeader
-        title="Alerts"
         description="Power loss, high temperature, device outage, sensor error, cleaning, water, battery, communication, and emergency events."
       />
       <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-card">

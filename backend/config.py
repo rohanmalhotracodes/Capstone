@@ -21,6 +21,7 @@ if not DEMO and (len(PASSWORD) < 12 or PASSWORD == "admin123"):
 SITES = {site["id"]: site for site in REGISTRY["sites"]}
 ROBOTS = {robot["id"]: robot for robot in REGISTRY["robots"]}
 METERS = {meter["id"]: meter for meter in REGISTRY.get("meters", [])}
+RECORDING = REGISTRY.get("recording") if DEMO else None
 TOPICS = {}
 for entries, kinds in (
     (ROBOTS, ("status", "alert", "cycle_summary", "health", "detections", "clean_result")),
@@ -47,7 +48,12 @@ COMMANDS = {
 }
 CLEANING_STATES = {"Inspection", "DryClean", "WetClean", "Sweeping"}
 
-if DEMO:
+if RECORDING:
+    for meter in RECORDING["meters"]:
+        if meter["siteId"] not in SITES or meter["id"] in METERS:
+            raise ValueError(f"Invalid archive meter {meter['id']}")
+        METERS[meter["id"]] = {**meter, "recorded": True}
+elif DEMO:
     METERS.update({
         f"DEMO-METER-{site['id'].upper()}": {"id": f"DEMO-METER-{site['id'].upper()}", "siteId": site["id"]}
         for site in SITES.values()

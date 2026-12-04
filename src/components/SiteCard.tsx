@@ -22,7 +22,7 @@ export function SiteCard({ site }: { site: SolarSite }) {
           <p className="mt-1 font-bold text-slate-900">{formatMw(site.capacityMw)}</p>
         </div>
         <div className="rounded-lg bg-slate-50 p-3">
-          <p className="text-slate-500">Production</p>
+          <p className="text-slate-500">{site.recorded ? "Last Recorded Power" : "Production"}</p>
           <p className="mt-1 font-bold text-slate-900">{formatMw(site.currentProductionMw)}</p>
         </div>
         <div className="rounded-lg bg-slate-50 p-3">
@@ -38,7 +38,7 @@ export function SiteCard({ site }: { site: SolarSite }) {
             Devices
           </p>
           <p className="mt-1 font-bold text-slate-900">
-            {site.onlineDevices}/{site.totalDevices}
+            {site.recorded ? "Recorded meter" : `${site.onlineDevices}/${site.totalDevices}`}
           </p>
         </div>
       </div>

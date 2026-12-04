@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Outlet, useLocation, useMatch } from "react-router-dom";
+import solarSweeperMark from "../assets/mark-for-light-bg.svg";
 import { AppSidebar } from "../components/AppSidebar";
 import { TopNavbar } from "../components/TopNavbar";
 
@@ -20,27 +21,28 @@ const titleByPath: Record<string, string> = {
 
 export function DashboardLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { error, mode, loading, mqttOnline } = useSolarData();
-  const location = useLocation();
-  const title = useMemo(() => {
-    if (location.pathname.startsWith("/sites/")) {
-      return "Site Detail";
-    }
+  const { error, loading, mqttOnline, sites, recording } = useSolarData();
+  const { pathname } = useLocation();
+  const mainRef = useRef<HTMLElement>(null);
+  const siteMatch = useMatch("/sites/:siteId");
+  const title = siteMatch
+    ? sites.find((site) => site.id === siteMatch.params.siteId)?.name ?? "Site Detail"
+    : recording && pathname === "/telemetry" ? "Telemetry" : titleByPath[pathname] ?? "Solar Sweeper";
 
-    return titleByPath[location.pathname] ?? "Solar Sweeper";
-  }, [location.pathname]);
+  useLayoutEffect(() => {
+    mainRef.current?.scrollTo(0, 0);
+  }, [pathname]);
 
   return (
-    <div className="min-h-screen lg:flex">
-      <AppSidebar mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)} />
-      <div className="min-w-0 flex-1">
+    <div className="flex h-dvh flex-col overflow-hidden lg:flex-row print:block print:h-auto print:overflow-visible">
+      <AppSidebar mobileOpen={mobileOpen} recordedTelemetry={Boolean(recording)} onCloseMobile={() => setMobileOpen(false)} />
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col print:block">
         <TopNavbar title={title} onOpenSidebar={() => setMobileOpen(true)} />
-        <main className="px-4 py-6 lg:px-6">
-          {!loading && mode === "demo" ? (
-            <p className="mb-4 rounded-lg bg-blue-50 px-4 py-2 text-sm text-blue-800 print:hidden">
-              Demo mode · Simulated solar readings and mock robot hardware
-            </p>
-          ) : null}
+        <main ref={mainRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-6 [scrollbar-gutter:stable] lg:px-6 print:overflow-visible">
+          <div className="mb-4 hidden items-center gap-2 print:flex">
+            <img src={solarSweeperMark} alt="" className="size-8 object-contain" />
+            <span className="font-bold text-slate-950">Solar Sweeper · {title}</span>
+          </div>
           {error || (!loading && !mqttOnline) ? (
             <p role="status" className="mb-4 rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-800 print:hidden">
               {error || "MQTT broker disconnected. Robot status may be stale."}

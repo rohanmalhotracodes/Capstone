@@ -1,12 +1,13 @@
 """Exercise the running Capstone demo, including a real MQTT round trip."""
 import argparse
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from http.cookiejar import CookieJar
 from time import monotonic, sleep
 from urllib.error import HTTPError
 from urllib.parse import quote, urlencode
 from urllib.request import HTTPCookieProcessor, Request, build_opener
+from zoneinfo import ZoneInfo
 
 from websockets.sync.client import connect
 
@@ -45,6 +46,16 @@ def run(base):
 
     snapshot = wait_for(lambda view: view["mqttOnline"] and any(r["online"] for r in view["robots"]), timeout=40)
     assert snapshot["telemetry"] and snapshot["weather"]
+    generation = request("/generation?days=30")
+    assert generation
+    recording = snapshot.get("recording")
+    if recording:
+        assert len(generation) == 30 and any(point["actualPower"] > 0 for point in generation)
+        assert all(device["status"] == "Recorded" for device in snapshot["devices"] if device["type"] == "Energy Meter")
+        assert snapshot["soilingStudy"]["samples"] > 0
+        end = datetime.fromisoformat(recording["end"]).astimezone(ZoneInfo(snapshot["settings"]["timezone"])).date()
+        archive_report = request("/reports?" + urlencode({"start": end - timedelta(days=6), "end": end}))
+        assert len(archive_report["daily"]) == 7 and archive_report["generatedMwh"] > 0
     meter = snapshot["telemetry"][0]["id"]
     assert request(f"/telemetry/{quote(meter, safe='')}/history")
     robot = next(robot["id"] for robot in snapshot["robots"] if robot["online"])
@@ -83,8 +94,9 @@ def run(base):
 
     today = date.today()
     report = request("/reports?" + urlencode({"start": today - timedelta(days=7), "end": today + timedelta(days=1)}))
-    assert report["daily"] and any(entry["id"] == cycle["id"] for entry in report["cycles"])
-    assert request("/generation?days=7")
+    assert any(entry["id"] == cycle["id"] for entry in report["cycles"])
+    if not recording:
+        assert report["daily"]
     settings = request("/dashboard")["settings"]
     changed = {**settings, "refreshIntervalSec": 4 if settings["refreshIntervalSec"] != 4 else 5}
     request("/settings", "PUT", changed)

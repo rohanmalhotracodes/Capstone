@@ -13,6 +13,13 @@ import { useToast } from "./useToast";
 interface Snapshot {
   mode: "demo" | "live";
   mqttOnline: boolean;
+  recording: { name: string; url: string; start: string; end: string } | null;
+  soilingStudy: {
+    sourceUrl: string;
+    samples: number;
+    lossPct: number;
+    daily: { date: string; untreatedWh: number; seasonalWh: number; dailyCleanedWh: number }[];
+  } | null;
   summary: PortfolioSummary;
   sites: SolarSite[];
   devices: Device[];
@@ -37,7 +44,7 @@ interface SolarDataContextValue extends Snapshot {
 }
 
 const empty: Snapshot = {
-  mode: "live", mqttOnline: false, summary: {
+  mode: "live", mqttOnline: false, recording: null, soilingStudy: null, summary: {
     totalSites: 0, activeDevices: 0, activeAlerts: 0, cleaningRobotsActive: 0,
     currentPowerMw: null, estimatedPowerLossPct: null
   },

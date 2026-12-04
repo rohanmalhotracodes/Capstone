@@ -12,12 +12,13 @@ export interface WeatherSnapshot {
   siteId: string;
   site: string;
   temperatureC: number;
-  humidityPct: number;
+  humidityPct: number | null;
   condition: string;
   cloudCoverPct: number | null;
-  windKph: number;
+  windKph: number | null;
   precipitationChancePct: number | null;
   irradianceWm2: number | null;
   recommendation: string;
   forecast: ForecastDay[];
+  observedAt?: string;
 }

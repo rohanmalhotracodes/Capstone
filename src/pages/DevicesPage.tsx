@@ -12,7 +12,7 @@ import { StatusBadge } from "../components/StatusBadge";
 import { useSolarData } from "../hooks/useSolarData";
 import type { Device, DeviceStatus, DeviceType } from "../types/device";
 
-const deviceStatuses: DeviceStatus[] = ["Online", "Offline", "Warning", "Cleaning", "Emergency Stopped"];
+const deviceStatuses: DeviceStatus[] = ["Online", "Offline", "Warning", "Cleaning", "Emergency Stopped", "Recorded"];
 const deviceTypes: DeviceType[] = ["ESP32 Controller", "Energy Meter", "Temperature Sensor", "Irradiance Sensor", "Solar Sweeper Robot"];
 
 export function DevicesPage() {
@@ -57,7 +57,6 @@ export function DevicesPage() {
   return (
     <div>
       <PageHeader
-        title="Devices"
         description="Inventory of registered robot controllers and solar meters."
       />
       <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-card">

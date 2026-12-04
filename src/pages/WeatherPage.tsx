@@ -1,8 +1,9 @@
 import { formatMeasurement } from "../utils/format";
-import { CloudSun, Droplets, Gauge, Sparkles } from "lucide-react";
+import { CloudSun, Droplets, Gauge } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import solarSweeperMark from "../assets/mark-for-light-bg.svg";
 import { ChartCard } from "../components/ChartCard";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { PageHeader } from "../components/PageHeader";
@@ -10,7 +11,7 @@ import { WeatherCard } from "../components/WeatherCard";
 import { useSolarData } from "../hooks/useSolarData";
 
 export function WeatherPage() {
-  const { loading, weather } = useSolarData();
+  const { loading, weather, settings, recording } = useSolarData();
   const [selectedSiteId, setSelectedSiteId] = useState("gamma");
   const selectedWeather = useMemo(
     () => weather.find((snapshot) => snapshot.siteId === selectedSiteId) ?? weather[0],
@@ -21,10 +22,23 @@ export function WeatherPage() {
     return <LoadingSkeleton />;
   }
 
+  if (recording) {
+    const recordedAt = new Date(recording.end).toLocaleString([], {
+      timeZone: settings.timezone, dateStyle: "medium", timeStyle: "short"
+    });
+    return (
+      <div>
+        <PageHeader description={`NIST array observations from ${recordedAt} · ${settings.timezone}`} />
+        <div className="grid gap-4 xl:grid-cols-3">
+          {weather.map((sample) => <WeatherCard key={sample.siteId} weather={sample} />)}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div>
       <PageHeader
-        title="Weather"
         description="Site weather view connecting cloud cover, precipitation probability, wind, irradiance, and cleaning recommendations."
       />
 
@@ -59,8 +73,8 @@ export function WeatherPage() {
 
           <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-card">
             <div className="flex items-start gap-3">
-              <span className="rounded-lg bg-amber-50 p-3 text-amber-700">
-                <Sparkles className="h-6 w-6" />
+              <span className="shrink-0 rounded-lg bg-blue-50 p-3">
+                <img src={solarSweeperMark} alt="" className="size-6 object-contain" />
               </span>
               <div>
                 <h2 className="text-base font-bold text-slate-950">Cleaning Recommendation</h2>
@@ -69,7 +83,7 @@ export function WeatherPage() {
             </div>
             <div className="mt-5 grid gap-3">
               <WeatherMetric icon={CloudSun} label="Condition" value={selectedWeather.condition} />
-              <WeatherMetric icon={Droplets} label="Humidity" value={`${selectedWeather.humidityPct}%`} />
+              <WeatherMetric icon={Droplets} label="Humidity" value={formatMeasurement(selectedWeather.humidityPct, "%")} />
               <WeatherMetric icon={Gauge} label="Solar Irradiance" value={formatMeasurement(selectedWeather.irradianceWm2, " W/m²")} />
             </div>
             <div className="mt-5 h-44">

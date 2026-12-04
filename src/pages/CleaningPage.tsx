@@ -1,4 +1,6 @@
 import { Bot, PanelsTopLeft, Play, Waves } from "lucide-react";
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { ChartCard } from "../components/ChartCard";
 import { DataTable, type DataTableColumn } from "../components/DataTable";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { PageHeader } from "../components/PageHeader";
@@ -9,7 +11,7 @@ import type { CleaningHistoryEntry, SectorResult } from "../types/robot";
 import { formatDateTime, formatMeasurement } from "../utils/format";
 
 export function CleaningPage() {
-  const { loading, robots, cleaningHistory, sectorResults, commandRobot, settings } = useSolarData();
+  const { loading, robots, cleaningHistory, sectorResults, commandRobot, settings, soilingStudy } = useSolarData();
   if (loading) return <LoadingSkeleton />;
 
   const dateFormat = new Intl.DateTimeFormat("en-CA", { timeZone: settings.timezone });
@@ -36,7 +38,7 @@ export function CleaningPage() {
 
   return (
     <div>
-      <PageHeader title="Cleaning Operations" description="Start cleaning cycles and follow robot progress and completed runs." />
+      <PageHeader description="Start cleaning cycles and follow robot progress and completed runs." />
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <StatCard title="Robots Available" value={String(robots.filter((robot) => robot.online && robot.status === "Idle").length)}
           subtitle="Ready to dispatch" icon={Bot} tone="green" />
@@ -59,6 +61,32 @@ export function CleaningPage() {
         <DataTable columns={sectorColumns} data={sectorResults} getRowKey={(row) => row.id}
           emptyTitle="No sectors reported" emptyDescription="Results appear as the daemon completes each sector." />
       </section>
+      {soilingStudy && (
+        <div className="mt-6">
+          <ChartCard
+            title="Solar Output by Cleaning Schedule"
+            description={`Uncleaned panel output was ${soilingStudy.lossPct}% lower than daily-cleaned panel output across ${soilingStudy.samples} matched daylight intervals.`}
+            actions={<a href={soilingStudy.sourceUrl} target="_blank" rel="noreferrer" className="text-sm font-semibold text-blue-700">
+              University of Cyprus dataset
+            </a>}
+          >
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={soilingStudy.daily} margin={{ right: 16 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <XAxis dataKey="date" tick={{ fontSize: 11 }} />
+                  <YAxis tick={{ fontSize: 11 }} />
+                  <Tooltip formatter={(value) => `${Number(value).toFixed(1)} Wh`} />
+                  <Legend />
+                  <Bar dataKey="untreatedWh" name="Uncleaned" fill="#d97706" />
+                  <Bar dataKey="seasonalWh" name="Seasonally cleaned" fill="#64748b" />
+                  <Bar dataKey="dailyCleanedWh" name="Daily cleaned" fill="#2563eb" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </ChartCard>
+        </div>
+      )}
     </div>
   );
 }

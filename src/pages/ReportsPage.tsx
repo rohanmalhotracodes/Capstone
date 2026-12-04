@@ -28,10 +28,13 @@ function inputDate(date: Date, timeZone: string) {
 }
 
 export function ReportsPage() {
-  const { settings, cleaningHistory } = useSolarData();
+  const { settings, cleaningHistory, recording } = useSolarData();
   const timeZone = settings.timezone;
-  const [fromDate, setFromDate] = useState(() => inputDate(new Date(Date.now() - 6 * 86400_000), timeZone));
-  const [toDate, setToDate] = useState(() => inputDate(new Date(), timeZone));
+  const end = recording ? Date.parse(recording.end) : Date.now();
+  const [fromOverride, setFromDate] = useState<string>();
+  const [toOverride, setToDate] = useState<string>();
+  const fromDate = fromOverride ?? inputDate(new Date(end - 6 * 86400_000), timeZone);
+  const toDate = toOverride ?? inputDate(new Date(end), timeZone);
   const [report, setReport] = useState<Report>();
   const [error, setError] = useState("");
   const lastCycle = cleaningHistory[0]?.id;
@@ -62,8 +65,15 @@ export function ReportsPage() {
 
   return (
     <div>
-      <PageHeader title="Reports" description={`Energy and cleaning results · ${fromDate} to ${toDate} · ${timeZone}`}
+      <PageHeader description={`Energy and cleaning results · ${timeZone}`}
         actions={<div className="flex flex-wrap gap-2 print:hidden">
+          {recording && <button type="button" onClick={() => {
+            const today = Date.now();
+            setFromDate(inputDate(new Date(today - 6 * 86400_000), timeZone));
+            setToDate(inputDate(new Date(today), timeZone));
+          }} className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700">
+            Recent Robot Runs
+          </button>}
           <label className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
             <CalendarDays className="h-4 w-4 text-blue-600" />
             From <input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} />
@@ -87,7 +97,7 @@ export function ReportsPage() {
         <>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
             <StatCard title="Generation Efficiency" value={formatPercent(report.efficiencyPct)} subtitle="Generated divided by expected energy" icon={Gauge} tone="green" />
-            <StatCard title="Energy Generated" value={formatMeasurement(report.generatedMwh, " MWh", 2)} subtitle="Integrated meter readings" icon={Zap} tone="blue" />
+            <StatCard title="Energy Generated" value={formatMeasurement(report.generatedMwh, " MWh", 2)} subtitle={recording ? "Recorded NIST DC energy" : "Integrated meter readings"} icon={Zap} tone="blue" />
             <StatCard title="Estimated Energy Lost" value={formatMeasurement(report.lostMwh, " MWh", 2)} subtitle="Daily shortfall against expected output" icon={PanelsTopLeft} tone="amber" />
             <StatCard title="Cleaning Cycles" value={String(report.cycles.length)} subtitle="Completed runs reported by the edge" icon={FileText} tone="blue" />
           </div>

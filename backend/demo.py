@@ -1,3 +1,5 @@
+import csv
+import gzip
 from datetime import datetime, timedelta, timezone
 from math import sin, pi
 import json
@@ -48,3 +50,38 @@ def sample(store, ts):
         if latest and latest["ts"] == ts:
             continue
         store.ingest(meter, "power", payload)
+
+
+def seed_recording(store):
+    recording = config.RECORDING
+    path = config.ROOT / "datasets" / recording["file"]
+    with gzip.open(path, "rt", newline="") as source, store.transaction() as db:
+        db.executemany("INSERT OR IGNORE INTO events VALUES (?,?,?,?,?,?)", (
+            archive_event(recording["id"], row) for row in csv.DictReader(source)
+        ))
+
+
+def archive_event(recording_id, row):
+    meter_id = row.pop("device")
+    ts = int(datetime.fromisoformat(row.pop("timestamp")).timestamp() * 1000)
+    payload = {key: float(value) if value else None for key, value in row.items()}
+    payload["interval_seconds"] = 60
+    return f"{recording_id}:{meter_id}:{ts}", meter_id, "power", ts, ts, json.dumps(payload, separators=(",", ":"))
+
+
+def recorded_weather(store):
+    observations = []
+    for meter in config.RECORDING["meters"]:
+        row = store.latest(meter["id"], "power")
+        if row is None:
+            continue
+        sample = json.loads(row["payload"])
+        observations.append({
+            "siteId": meter["siteId"], "site": config.SITES[meter["siteId"]]["name"],
+            "observedAt": datetime.fromtimestamp(row["ts"] / 1000, timezone.utc).isoformat(),
+            "temperatureC": sample["ambientTempC"], "humidityPct": sample.get("humidityPct"),
+            "windKph": sample.get("windKph"), "irradianceWm2": sample["irradianceWm2"],
+            "condition": "Recorded observation", "cloudCoverPct": None, "precipitationChancePct": None,
+            "recommendation": "", "forecast": [],
+        })
+    return observations
