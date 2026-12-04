@@ -1,31 +1,45 @@
 import { Pause, Play } from "lucide-react";
-import { useState } from "react";
-import type { CleaningRobot, RobotAction } from "../types/robot";
+import { useEffect, useState } from "react";
+import type { CleaningRobot, RobotAction, RobotCommandResult } from "../types/robot";
 import { formatDateTime, formatMeasurement } from "../utils/format";
 import { StatusBadge } from "./StatusBadge";
 
 interface RobotCardProps {
   robot: CleaningRobot;
   timeZone: string;
-  onCommand: (robotId: string, action: RobotAction) => Promise<void>;
+  onCommand: (robotId: string, action: RobotAction) => Promise<RobotCommandResult | undefined>;
 }
 
 const actionLabels = { start: "Start Cleaning", pause: "Pause Cleaning", resume: "Resume Cleaning" };
+type CleaningAction = keyof typeof actionLabels;
 
 export function RobotCard({ robot, timeZone, onCommand }: RobotCardProps) {
-  const [sending, setSending] = useState<keyof typeof actionLabels | null>(null);
+  const [sending, setSending] = useState<CleaningAction | null>(null);
+  const [confirmed, setConfirmed] = useState<{ id: string; action: CleaningAction } | null>(null);
   const command = robot.lastCommand;
-  const pending = sending ?? (command?.status === "Pending" ? command.action : null);
+  const awaitingSnapshot = confirmed && confirmed.id !== command?.id ? confirmed.action : null;
+  const pending = sending ?? awaitingSnapshot ?? (command?.status === "Pending" ? command.action : null);
   const action = robot.status === "Paused" ? "resume" :
     robot.supportsPause && (robot.status === "Cleaning" || pending === "start") ? "pause" : "start";
   const available = action === "pause" ? robot.canPause :
     action === "resume" ? robot.supportsPause : robot.status === "Idle";
   const Icon = action === "pause" ? Pause : Play;
 
+  useEffect(() => {
+    if (!confirmed) return;
+    if (command?.id === confirmed.id) {
+      setConfirmed(null);
+      return;
+    }
+    const timer = window.setTimeout(() => setConfirmed(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [confirmed, command?.id]);
+
   async function send() {
     setSending(action);
     try {
-      await onCommand(robot.id, action);
+      const result = await onCommand(robot.id, action);
+      if (result?.status === "Confirmed") setConfirmed({ id: result.id, action });
     } finally {
       setSending(null);
     }

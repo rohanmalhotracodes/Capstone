@@ -7,6 +7,8 @@ export interface RobotCommand {
   status: "Pending" | "Confirmed" | "Unconfirmed";
 }
 
+export type RobotCommandResult = Pick<RobotCommand, "id" | "status">;
+
 export interface CleaningRobot {
   id: string;
   name: string;
