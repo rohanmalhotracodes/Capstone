@@ -13,9 +13,9 @@ export interface Device {
   siteName: string;
   type: DeviceType;
   status: DeviceStatus;
-  lastSeen: string;
+  lastSeen: string | null;
   firmwareVersion: string;
   batteryPct: number | null;
-  signalStrengthPct: number;
+  signalStrengthPct: number | null;
   notes: string;
 }

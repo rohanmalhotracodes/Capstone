@@ -1,7 +1,8 @@
 import { Bell, Menu, Search, UserCircle } from "lucide-react";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
+import { useToast } from "../hooks/useToast";
 import { useSolarData } from "../hooks/useSolarData";
 
 interface TopNavbarProps {
@@ -14,11 +15,18 @@ export function TopNavbar({ title, onOpenSidebar }: TopNavbarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const navigate = useNavigate();
   const { user, logout } = useAuth();
-  const { alerts } = useSolarData();
+  const { alerts, sites, devices } = useSolarData();
+  const { addToast } = useToast();
+  const query = search.trim().toLowerCase();
+  const matches = query ? [
+    ...sites.map((site) => ({ label: site.name, keywords: site.location, url: `/sites/${site.id}` })),
+    ...devices.map((device) => ({ label: device.id, keywords: device.type, url: `/devices?q=${encodeURIComponent(device.id)}` })),
+    ...alerts.map((alert) => ({ label: `${alert.type} · ${alert.device}`, keywords: alert.message, url: `/alerts?q=${encodeURIComponent(alert.id)}` }))
+  ].filter((item) => `${item.label} ${item.keywords}`.toLowerCase().includes(query)).slice(0, 7) : [];
   const activeAlerts = alerts.filter((alert) => alert.status !== "Resolved").length;
 
   return (
-    <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur lg:px-6">
+    <header className="print:hidden sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur lg:px-6">
       <button
         type="button"
         aria-label="Open sidebar"
@@ -30,15 +38,34 @@ export function TopNavbar({ title, onOpenSidebar }: TopNavbarProps) {
       <div className="min-w-0 flex-1">
         <h1 className="truncate text-lg font-bold text-slate-950">{title}</h1>
       </div>
-      <div className="hidden min-w-64 max-w-md flex-1 items-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 md:flex">
+      <form className="relative hidden min-w-64 max-w-md flex-1 items-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 md:flex"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (matches[0]) {
+            navigate(matches[0].url);
+            setSearch("");
+          }
+        }}>
         <Search className="h-4 w-4 text-slate-400" />
         <input
+          aria-label="Search sites, devices, alerts"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
+          onKeyDown={(event) => { if (event.key === "Escape") setSearch(""); }}
           placeholder="Search sites, devices, alerts"
           className="ml-2 w-full bg-transparent text-sm text-slate-700 outline-none placeholder:text-slate-400"
         />
-      </div>
+        {query ? (
+          <div className="absolute inset-x-0 top-full mt-2 rounded-lg border border-slate-200 bg-white p-2 shadow-card">
+            {matches.length ? matches.map((result) => (
+              <Link key={result.url} to={result.url} onClick={() => setSearch("")}
+                className="block rounded-lg px-3 py-2 text-sm text-slate-800 hover:bg-slate-100">
+                {result.label}
+              </Link>
+            )) : <p className="px-3 py-2 text-sm text-slate-600">No matches</p>}
+          </div>
+        ) : null}
+      </form>
       <button
         type="button"
         aria-label="Open alerts"
@@ -69,7 +96,7 @@ export function TopNavbar({ title, onOpenSidebar }: TopNavbarProps) {
             </div>
             <button
               type="button"
-              onClick={logout}
+              onClick={() => { void logout().catch(() => addToast("Sign-out failed", "Try again when the server is available.", "error")); }}
               className="w-full rounded-lg px-3 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Logout

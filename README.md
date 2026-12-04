@@ -1,246 +1,86 @@
 # Solar Sweeper
 
-**Autonomous Solar Panel Monitoring & Cleaning Platform**
+Solar Sweeper monitors solar sites and operates cleaning robots from the Capstone dashboard. React connects to a FastAPI backend over REST and WebSocket. The backend stores telemetry, alerts, operator commands, reports, and settings in SQLite. Mosquitto links the backend to the C++ Solar Sweeper Edge Daemon.
 
-Solar Sweeper is a polished frontend demo for a solar-panel monitoring and autonomous cleaning capstone project. It presents a realistic industrial IoT dashboard for solar-site telemetry, power-loss and soiling analysis, autonomous cleaning robots, weather-aware recommendations, alerts, reports, and emergency controls.
+## Run the working demo
 
-The demo runs entirely in the browser with mock services, but the code is organized so it can later connect to FastAPI REST endpoints, WebSocket telemetry, MQTT data processed by the backend, PostgreSQL, and WeatherAPI.
-
-## Live Demo
-
-Hosted on Hugging Face Spaces:
-
-https://huggingface.co/spaces/rohanmalhotracodes/solar-sweeper
-
-## Screenshots
-
-### Overview Dashboard
-
-![Solar Sweeper overview dashboard](docs/screenshots/overview-dashboard.png)
-
-### Login
-
-![Solar Sweeper login screen](docs/screenshots/login.png)
-
-### Live Telemetry
-
-![Solar Sweeper live telemetry table](docs/screenshots/live-telemetry.png)
-
-### Emergency Stop
-
-![Solar Sweeper emergency stop controls](docs/screenshots/emergency-stop.png)
-
-## Tech Stack
-
-- React
-- Vite
-- TypeScript
-- Tailwind CSS
-- React Router
-- Recharts
-- Lucide React
-
-## Features
-
-- Mock authentication with persisted demo login state
-- Permanent desktop sidebar with responsive mobile navigation
-- KPI dashboard for sites, devices, generation, loss, alerts, and cleaning robots
-- Actual vs expected generation charts with Today, 7 Days, and 30 Days controls
-- Power-loss and soiling estimation using a shared calculation utility
-- Live telemetry table with search, filters, pagination, CSV export, and mock WebSocket updates
-- Telemetry detail drawer with last-60-minute charts for voltage, current, power, temperature, and loss
-- Solar site cards and detailed site pages
-- Device inventory with status, firmware, battery, signal strength, and detail drawer
-- Cleaning Operations page with stateful robot controls and toast notifications
-- Alerts page with acknowledge, resolve, filtering, search, and details
-- Weather page structured for future WeatherAPI integration
-- Emergency Stop page with confirmation modal, critical alert creation, robot state updates, and resume flow
-- Reports page with energy, loss, recovery, cleaning impact charts, CSV export, and demo PDF action
-- Settings page for mock dashboard, MQTT, API, WebSocket, WeatherAPI, and notification configuration
-
-## Demo Credentials
-
-```text
-Email:    admin@solarsweeper.com
-Password: admin123
-```
-
-## Quick Start
-
-### 1. Clone the repository
+From the Capstone directory, use Docker Desktop or Docker Engine with Compose v2 and Git.
 
 ```bash
-git clone https://github.com/rohanmalhotracodes/Capstone.git
-cd Capstone
+git clone git@github.com:rohanmalhotracodes/Solar-Sweeper-Edge-Daemon.git
+git -C Solar-Sweeper-Edge-Daemon checkout dfe057c6a0bfb2bdfab7b12c6acec62eca76d223
+docker compose up -d --build --wait
 ```
 
-### 2. Install dependencies
+Open [Solar Sweeper](http://localhost:8080/) and use **Fill demo credentials** or sign in with `admin@solarsweeper.com` and `admin123`. The demo runs the C++ daemon’s actual state machine and MQTT client with mock actuators and vision. Solar generation and the default weather forecast are simulated.
+
+1. Open **Cleaning Operations** and start a cycle when Sweeper-01 is idle. Watch its sector and check the completed run in Cleaning History.
+2. Open **Emergency Stop**, select Sweeper-01, and confirm a stop. The dashboard waits for the edge to report the latched stop. Select **Reset Fault** after the stop to rerun the daemon’s boot self-test.
+3. Review and resolve the event in **Alerts**. Use **Reports** for meter-derived totals, date-range filtering, CSV download, and the browser’s print or Save as PDF dialog.
 
 ```bash
-npm install
+docker compose ps
+docker compose logs -f app mqtt edge
+docker compose down
 ```
 
-### 3. Configure environment values
+Compose keeps the database, broker state and daemon cache in named volumes. The Docker build applies [the mock vision patch](backend/edge-mock-vision.patch) to the pinned daemon checkout. The daemon’s original ONNX archive URL returned 404 during setup, so the demo builds without ONNX and runs the remaining C++ tests. The standalone daemon checkout can still use its original build for hardware and ONNX when the required runtime and model files are available.
 
-The app works without a real backend. Copy the example file only when you want local environment overrides.
+## Local development
+
+Run the broker and daemon in Docker and the app locally. Use Node 24 and Python 3.12.
 
 ```bash
-cp .env.example .env.local
+docker compose up -d --build mqtt edge
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r backend/requirements.txt
+npm ci
+SOLAR_MQTT_CLIENT_ID=solar-dashboard-dev .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-Default values:
-
-```env
-VITE_API_BASE_URL=http://localhost:8000/api
-VITE_WS_URL=ws://localhost:8000/ws/telemetry
-VITE_WEATHER_API_KEY=
-```
-
-### 4. Run the development server
+In a second terminal, run `npm run dev` and open the Vite URL. Vite proxies the API and WebSocket to FastAPI. To serve a production build directly through FastAPI, run `npm run build` before starting Uvicorn.
 
 ```bash
-npm run dev
+.venv/bin/python -m backend.smoke
+# Use --url http://localhost:8000 if testing the locally served build.
 ```
 
-Open the local URL printed by Vite, usually:
+The smoke test uses the demo rig to verify login, MQTT command confirmation, a completed cleaning cycle, emergency stop and reset, persistent alerts, WebSocket updates, settings, reporting, and logout.
 
-```text
-http://localhost:5173/
-```
+## Connect deployed equipment
 
-### 5. Build for production
+Copy [the registry example](backend/registry.example.json) to `backend/registry.json`. Set site and device IDs, site location, and each MQTT topic prefix to match the deployed equipment. The robot’s `deviceId` must match the daemon’s MQTT `client_id`. Set `mock.network_client` to `false` in the daemon configuration for MQTT. The dashboard uses the command and telemetry suffixes from the daemon’s current implementation. Set per-robot `commandTopics` or `telemetryTopics` overrides in the registry if the daemon uses custom suffixes.
 
-```bash
-npm run build
-```
+Set these values on the FastAPI host. For a deployment, use an authenticated broker with ACLs and expose FastAPI through HTTPS with WebSocket forwarding. The bundled broker and demo credentials are for the loopback demo.
 
-## Available Routes
-
-| Route | Purpose |
+| Variable | Purpose |
 | --- | --- |
-| `/login` | Mock operator login |
-| `/dashboard` | Main overview dashboard |
-| `/telemetry` | Live telemetry stream, filters, export, and detail charts |
-| `/sites` | Solar site portfolio |
-| `/sites/:siteId` | Detailed site operations page |
-| `/devices` | Device inventory and diagnostics |
-| `/cleaning` | Autonomous Solar Sweeper robot operations |
-| `/alerts` | Alert center with acknowledge and resolve actions |
-| `/weather` | Site weather and cleaning recommendations |
-| `/reports` | Energy, loss, recovery, and cleaning impact reports |
-| `/emergency-stop` | Safety-critical emergency stop and resume workflow |
-| `/settings` | Mock API, MQTT, WebSocket, WeatherAPI, and notification settings |
+| `SOLAR_MODE=live` | Use registered equipment and suppress demonstration readings and forecasts |
+| `SOLAR_ADMIN_EMAIL`, `SOLAR_ADMIN_PASSWORD` | Operator credentials. Live mode requires a password of at least 12 characters |
+| `SOLAR_ORIGIN` | Public dashboard origin, for example `https://solar.example.com` |
+| `SOLAR_REGISTRY`, `SOLAR_DB` | Optional registry and SQLite file paths |
+| `SOLAR_MQTT_HOST`, `SOLAR_MQTT_PORT` | Broker address |
+| `SOLAR_MQTT_USER`, `SOLAR_MQTT_PASSWORD` | Optional broker credentials |
+| `SOLAR_MQTT_TLS=1`, `SOLAR_MQTT_CA` | Broker TLS and optional CA file |
+| `SOLAR_MQTT_CLIENT_ID` | Persistent subscriber ID, default `solar-dashboard` |
+| `SOLAR_WEATHER_API_KEY` | Optional server-side API key for [WeatherAPI forecasts](https://www.weatherapi.com/docs/) |
 
-## Project Structure
+The daemon reports robot status, sectors, diagnostics, detections, cycle summaries, and faults. For live solar readings, register a separate meter that publishes JSON on its configured `<topicPrefix>/telemetry/power` with QoS 1. Use UTC epoch milliseconds for the end of each nonoverlapping interval. The following is an example payload.
 
-```text
-src/
-  components/   Reusable UI building blocks
-  data/         Centralized realistic mock data
-  hooks/        Auth, toast, and shared solar-data state
-  layouts/      Protected dashboard shell
-  pages/        Routed application pages
-  services/     Mock REST/WebSocket service boundaries
-  types/        Shared TypeScript interfaces
-  utils/        Calculations, formatting, and CSV helpers
+```json
+{
+  "device_id": "meter-a",
+  "message_id": "meter-a-1796373000000",
+  "timestamp_ms": 1796373000000,
+  "interval_seconds": 60,
+  "powerKw": 410,
+  "expectedPowerKw": 520,
+  "voltage": 640,
+  "current": 640.6,
+  "panelTempC": 54,
+  "ambientTempC": 36,
+  "irradianceWm2": 875
+}
 ```
 
-Screenshot assets used by this README live in:
-
-```text
-docs/screenshots/
-```
-
-## Mock Data Architecture
-
-Mock data is centralized rather than hardcoded inside pages:
-
-```text
-src/data/sites.ts
-src/data/telemetry.ts
-src/data/devices.ts
-src/data/alerts.ts
-src/data/robots.ts
-src/data/weather.ts
-src/data/generation.ts
-src/data/settings.ts
-```
-
-Shared interfaces live in `src/types/`, including site, device, robot, telemetry, alert, weather, activity, and settings models.
-
-Power loss is calculated consistently with:
-
-```text
-Power Loss % = (Expected Power - Actual Power) / Expected Power * 100
-```
-
-The utility protects against zero expected power:
-
-```text
-src/utils/calculations.ts
-```
-
-## Service Layer
-
-The app uses mock promise-based services today:
-
-```text
-src/services/api.ts
-src/services/siteService.ts
-src/services/telemetryService.ts
-src/services/deviceService.ts
-src/services/alertService.ts
-src/services/weatherService.ts
-src/services/websocketService.ts
-src/services/robotService.ts
-```
-
-These service boundaries are shaped for future backend routes:
-
-```text
-GET  /api/sites
-GET  /api/sites/:id
-GET  /api/telemetry
-GET  /api/devices
-GET  /api/alerts
-POST /api/alerts/:id/acknowledge
-POST /api/devices/:id/emergency-stop
-POST /api/robots/:id/start-cleaning
-GET  /api/weather/:siteId
-```
-
-## Replacing Mocks With Real Integrations
-
-- Replace `mockDelay` calls in `src/services/api.ts` with real `fetch` requests.
-- Keep the same typed return shapes so pages do not need major rewrites.
-- Replace `MockTelemetryStream` in `src/services/websocketService.ts` with `new WebSocket(import.meta.env.VITE_WS_URL)`.
-- Map WeatherAPI responses into the existing `WeatherSnapshot` type in `src/services/weatherService.ts`.
-- Route MQTT messages through FastAPI, not directly into React.
-- Persist processed telemetry, alerts, cleaning events, and device state in PostgreSQL.
-
-## Capstone Demo Flow
-
-1. Log in with the demo credentials.
-2. Open the overview dashboard and show portfolio KPIs.
-3. Inspect the actual vs expected generation chart.
-4. Open Live Telemetry and enable mock auto-refresh.
-5. Show Solar Site Gamma with higher power loss and cleaning recommendation.
-6. Open Cleaning Operations and start or resume a Solar Sweeper robot.
-7. Watch cleaning progress, toast notifications, and activity updates.
-8. Review Reports to show before/after cleaning efficiency.
-9. Open Emergency Stop, select `Sweeper-01`, confirm the stop, then resume operation.
-
-## Scripts
-
-```bash
-npm run dev      # start Vite development server
-npm run build    # type-check and build production assets
-npm run preview  # preview the production build locally
-```
-
-## Notes
-
-- This is a frontend-only demo.
-- No backend server is required to run the current app.
-- Login, telemetry streaming, robot controls, alerts, emergency stop, reports, and settings are mocked in browser state.
-- The UI is desktop-first for capstone presentation, while still supporting tablet and mobile layouts.
+The dashboard shows available measurements and tracks start, emergency stop, and fault reset. Reset clears a recoverable fault through a boot self-test. The daemon protocol has no pause, resume-in-place, or return-to-base command. Use the local physical emergency stop for immediate intervention.

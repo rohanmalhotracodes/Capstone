@@ -20,7 +20,7 @@ export function SitesPage() {
         description="Portfolio view of monitored solar fields, cleaning readiness, production, device health, and weather conditions."
       />
       {sites.length === 0 ? (
-        <EmptyState icon={Map} title="No solar sites available" description="Site data will appear here once the backend is connected." />
+        <EmptyState icon={Map} title="No solar sites available" description="Register sites in the backend to view them here." />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {sites.map((site) => (

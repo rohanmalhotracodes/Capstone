@@ -1,171 +1,130 @@
-import { CalendarDays, Download, FileText, Gauge, PanelsTopLeft, Recycle, Waves, Zap } from "lucide-react";
-import { useState } from "react";
+import { CalendarDays, Download, FileText, Gauge, PanelsTopLeft, Zap } from "lucide-react";
+import { useEffect, useState } from "react";
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis
+  Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis
 } from "recharts";
 import { ChartCard } from "../components/ChartCard";
+import { DataTable, type DataTableColumn } from "../components/DataTable";
 import { PageHeader } from "../components/PageHeader";
 import { StatCard } from "../components/StatCard";
-import { cleaningImpact, dailyEnergyData, generateGenerationSeries, powerLossTrend } from "../data/generation";
 import { useSolarData } from "../hooks/useSolarData";
-import { useToast } from "../hooks/useToast";
+import { api } from "../services/api";
+import type { CleaningHistoryEntry } from "../types/robot";
 import { exportCsv } from "../utils/csv";
+import { formatDateTime, formatMeasurement, formatPercent } from "../utils/format";
+
+interface Report {
+  daily: { label: string; generated: number; expected: number; lost: number; lossPct: number | null }[];
+  cycles: CleaningHistoryEntry[];
+  generatedMwh: number | null;
+  expectedMwh: number | null;
+  lostMwh: number | null;
+  efficiencyPct: number | null;
+}
+
+function inputDate(date: Date, timeZone: string) {
+  const parts = new Intl.DateTimeFormat("en", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
+  return ["year", "month", "day"].map((type) => parts.find((part) => part.type === type)?.value).join("-");
+}
 
 export function ReportsPage() {
-  const { loading } = useSolarData();
-  const { addToast } = useToast();
-  const [fromDate, setFromDate] = useState("2026-08-01");
-  const [toDate, setToDate] = useState("2026-08-07");
-  const comparisonData = generateGenerationSeries("7 Days");
+  const { settings, cleaningHistory } = useSolarData();
+  const timeZone = settings.timezone;
+  const [fromDate, setFromDate] = useState(() => inputDate(new Date(Date.now() - 6 * 86400_000), timeZone));
+  const [toDate, setToDate] = useState(() => inputDate(new Date(), timeZone));
+  const [report, setReport] = useState<Report>();
+  const [error, setError] = useState("");
+  const lastCycle = cleaningHistory[0]?.id;
 
-  function handleExport() {
-    exportCsv(
-      "solar-sweeper-report.csv",
-      dailyEnergyData.map((row) => ({
-        label: row.label,
-        generated: row.generated,
-        expected: row.expected,
-        lost: row.lost
-      }))
-    );
-    addToast("CSV exported", "Report data exported for the selected date range.", "success");
-  }
+  useEffect(() => {
+    const controller = new AbortController();
+    setReport(undefined);
+    setError("");
+    if (!fromDate || !toDate || fromDate > toDate) {
+      setError("Choose a valid start and end date.");
+      return;
+    }
+    const query = new URLSearchParams({ start: fromDate, end: toDate });
+    api<Report>(`/reports?${query}`, { signal: controller.signal }).then(setReport).catch((failure) => {
+      if (!controller.signal.aborted) setError(failure.message);
+    });
+    return () => controller.abort();
+  }, [fromDate, toDate, timeZone, lastCycle]);
 
-  function handlePdf() {
-    addToast("Report generation initiated", "A backend PDF service would prepare the report package.", "info");
-  }
+  const columns: DataTableColumn<CleaningHistoryEntry>[] = [
+    { header: "Date", render: (row) => formatDateTime(row.date, timeZone) },
+    { header: "Site", accessor: "site" },
+    { header: "Robot", accessor: "robot" },
+    { header: "Duration", accessor: "duration" },
+    { header: "Sectors covered", render: (row) => row.sectorsCleaned ?? "—" },
+    { header: "Pump runtime", render: (row) => formatMeasurement(row.pumpUptimeSec, " s", 1) }
+  ];
 
   return (
     <div>
-      <PageHeader
-        title="Reports"
-        description="Energy performance, estimated losses, cleaning impact, water consumption, and recovery reporting for capstone review."
-        actions={
-          <>
-            <label className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700">
-              <CalendarDays className="h-4 w-4 text-blue-600" />
-              <input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} className="outline-none" />
-            </label>
-            <label className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700">
-              <CalendarDays className="h-4 w-4 text-blue-600" />
-              <input type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} className="outline-none" />
-            </label>
-            <button
-              type="button"
-              disabled={loading}
-              onClick={handleExport}
-              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:bg-slate-300"
-            >
-              <Download className="h-4 w-4" />
-              Export CSV
-            </button>
-            <button
-              type="button"
-              onClick={handlePdf}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <FileText className="h-4 w-4" />
-              Generate PDF
-            </button>
-          </>
-        }
+      <PageHeader title="Reports" description={`Energy and cleaning results · ${fromDate} to ${toDate} · ${timeZone}`}
+        actions={<div className="flex flex-wrap gap-2 print:hidden">
+          <label className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+            <CalendarDays className="h-4 w-4 text-blue-600" />
+            From <input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} />
+          </label>
+          <label className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+            To <input type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} />
+          </label>
+          <button type="button" disabled={!report?.daily.length}
+            onClick={() => report && exportCsv("solar-sweeper-energy.csv", report.daily)}
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:bg-slate-300">
+            <Download className="h-4 w-4" /> Export CSV
+          </button>
+          <button type="button" disabled={!report} onClick={() => window.print()}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold disabled:text-slate-400">
+            <FileText className="h-4 w-4" /> Print / Save PDF
+          </button>
+        </div>}
       />
-
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-6">
-        <StatCard title="Average Efficiency" value="88.7%" subtitle={`${fromDate} to ${toDate}`} trend="+6.1% after cleaning" icon={Gauge} tone="green" />
-        <StatCard title="Total Energy Generated" value="140.3 MWh" subtitle="Selected period" trend="+4.8%" icon={Zap} tone="blue" />
-        <StatCard title="Estimated Energy Lost" value="16.5 MWh" subtitle="Soiling and outages" trend="-3.2 MWh after cleaning" icon={PanelsTopLeft} tone="amber" />
-        <StatCard title="Energy Recovered" value="9.8 MWh" subtitle="After cleaning cycles" trend="Recovered output" icon={Recycle} tone="green" />
-        <StatCard title="Cleaning Cycles" value="42" subtitle="Completed runs" trend="7 active robots" icon={FileText} tone="blue" />
-        <StatCard title="Water Consumption" value="4,280 L" subtitle="Optimized spray usage" trend="102 L average" icon={Waves} tone="slate" />
-      </div>
-
-      <div className="mt-6 grid gap-6 xl:grid-cols-2">
-        <ChartCard title="Daily Energy Generation">
-          <div className="h-80">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={dailyEnergyData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="label" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 12 }} />
-                <Tooltip />
-                <Legend />
-                <Bar dataKey="generated" name="Generated MWh" fill="#2563eb" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="lost" name="Lost MWh" fill="#f59e0b" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+      {error ? <p role="alert" className="mb-4 text-sm text-red-700">{error}</p> : null}
+      {!report ? (!error ? <p role="status">Loading report…</p> : null) : (
+        <>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <StatCard title="Generation Efficiency" value={formatPercent(report.efficiencyPct)} subtitle="Generated divided by expected energy" icon={Gauge} tone="green" />
+            <StatCard title="Energy Generated" value={formatMeasurement(report.generatedMwh, " MWh", 2)} subtitle="Integrated meter readings" icon={Zap} tone="blue" />
+            <StatCard title="Estimated Energy Lost" value={formatMeasurement(report.lostMwh, " MWh", 2)} subtitle="Daily shortfall against expected output" icon={PanelsTopLeft} tone="amber" />
+            <StatCard title="Cleaning Cycles" value={String(report.cycles.length)} subtitle="Completed runs reported by the edge" icon={FileText} tone="blue" />
           </div>
-        </ChartCard>
-
-        <ChartCard title="Actual vs Expected Generation">
-          <div className="h-80">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={comparisonData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="time" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 12 }} />
-                <Tooltip />
-                <Legend />
-                <Line type="monotone" dataKey="expectedPower" name="Expected MWh" stroke="#059669" strokeWidth={3} />
-                <Line type="monotone" dataKey="actualPower" name="Actual MWh" stroke="#2563eb" strokeWidth={3} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </ChartCard>
-
-        <ChartCard title="Power Loss Trend">
-          <div className="h-80">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={powerLossTrend}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="label" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 12 }} />
-                <Tooltip formatter={(value) => `${Number(value).toFixed(1)}%`} />
-                <Line type="monotone" dataKey="loss" name="Power Loss %" stroke="#d97706" strokeWidth={3} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </ChartCard>
-
-        <ChartCard title="Cleaning Impact" description="Efficiency comparison before and after a Solar Sweeper run.">
-          <div className="grid gap-4 md:grid-cols-[1fr_1fr]">
-            <div className="h-80">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={cleaningImpact}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="label" tick={{ fontSize: 12 }} />
-                  <YAxis tick={{ fontSize: 12 }} />
-                  <Tooltip formatter={(value) => `${Number(value).toFixed(1)}%`} />
-                  <Bar dataKey="efficiency" fill="#10b981" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+          {report.daily.length ? (
+            <div className="mt-6 grid gap-6 xl:grid-cols-2">
+              <ChartCard title="Daily Energy (MWh)">
+                <div className="h-80">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={report.daily}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <XAxis dataKey="label" tick={{ fontSize: 12 }} /><YAxis /><Tooltip /><Legend />
+                      <Bar dataKey="generated" name="Generated" fill="#2563eb" />
+                      <Bar dataKey="expected" name="Expected" fill="#0f766e" />
+                      <Bar dataKey="lost" name="Estimated loss" fill="#f59e0b" />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </ChartCard>
+              <ChartCard title="Daily Estimated Power Loss (%)">
+                <div className="h-80">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={report.daily}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <XAxis dataKey="label" tick={{ fontSize: 12 }} /><YAxis /><Tooltip />
+                      <Line type="monotone" dataKey="lossPct" name="Power loss (%)" stroke="#d97706" strokeWidth={3} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </ChartCard>
             </div>
-            <div className="grid content-center gap-3">
-              <ImpactMetric label="Before Cleaning Efficiency" value="78%" />
-              <ImpactMetric label="After Cleaning Efficiency" value="92%" />
-              <ImpactMetric label="Estimated Recovery" value="+14 percentage points" />
-            </div>
-          </div>
-        </ChartCard>
-      </div>
-    </div>
-  );
-}
-
-function ImpactMetric({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-lg bg-slate-50 p-4">
-      <p className="text-sm text-slate-500">{label}</p>
-      <p className="mt-1 text-xl font-bold text-slate-950">{value}</p>
+          ) : <p className="mt-4 text-sm text-slate-600">No meter readings in the selected range.</p>}
+          <section className="mt-6 rounded-lg border border-slate-200 bg-white p-5 shadow-card">
+            <h2 className="mb-4 font-bold">Completed Cleaning Cycles</h2>
+            <DataTable columns={columns} data={report.cycles} getRowKey={(row) => row.id} emptyTitle="No completed cycles" emptyDescription="No runs were recorded in this period." />
+          </section>
+        </>
+      )}
     </div>
   );
 }

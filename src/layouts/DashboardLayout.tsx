@@ -3,6 +3,8 @@ import { Outlet, useLocation } from "react-router-dom";
 import { AppSidebar } from "../components/AppSidebar";
 import { TopNavbar } from "../components/TopNavbar";
 
+import { useSolarData } from "../hooks/useSolarData";
+
 const titleByPath: Record<string, string> = {
   "/dashboard": "Overview",
   "/telemetry": "Live Telemetry",
@@ -18,6 +20,7 @@ const titleByPath: Record<string, string> = {
 
 export function DashboardLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { error, mode, loading, mqttOnline } = useSolarData();
   const location = useLocation();
   const title = useMemo(() => {
     if (location.pathname.startsWith("/sites/")) {
@@ -33,6 +36,16 @@ export function DashboardLayout() {
       <div className="min-w-0 flex-1">
         <TopNavbar title={title} onOpenSidebar={() => setMobileOpen(true)} />
         <main className="px-4 py-6 lg:px-6">
+          {!loading && mode === "demo" ? (
+            <p className="mb-4 rounded-lg bg-blue-50 px-4 py-2 text-sm text-blue-800 print:hidden">
+              Demo mode · Simulated solar readings and mock robot hardware
+            </p>
+          ) : null}
+          {error || (!loading && !mqttOnline) ? (
+            <p role="status" className="mb-4 rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-800 print:hidden">
+              {error || "MQTT broker disconnected. Robot status may be stale."}
+            </p>
+          ) : null}
           <Outlet />
         </main>
       </div>

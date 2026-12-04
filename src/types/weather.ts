@@ -3,9 +3,9 @@ export interface ForecastDay {
   condition: string;
   highC: number;
   lowC: number;
-  cloudCoverPct: number;
-  precipitationChancePct: number;
-  irradianceWm2: number;
+  cloudCoverPct: number | null;
+  precipitationChancePct: number | null;
+  irradianceWm2: number | null;
 }
 
 export interface WeatherSnapshot {
@@ -14,10 +14,10 @@ export interface WeatherSnapshot {
   temperatureC: number;
   humidityPct: number;
   condition: string;
-  cloudCoverPct: number;
+  cloudCoverPct: number | null;
   windKph: number;
-  precipitationChancePct: number;
-  irradianceWm2: number;
+  precipitationChancePct: number | null;
+  irradianceWm2: number | null;
   recommendation: string;
   forecast: ForecastDay[];
 }

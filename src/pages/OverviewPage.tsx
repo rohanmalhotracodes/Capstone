@@ -16,46 +16,23 @@ import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { PageHeader } from "../components/PageHeader";
 import { StatCard } from "../components/StatCard";
 import { StatusBadge } from "../components/StatusBadge";
-import { generateGenerationSeries, type Timeframe } from "../data/generation";
+import { useGeneration, type Timeframe } from "../hooks/useGeneration";
 import { useSolarData } from "../hooks/useSolarData";
 import type { SolarSite } from "../types/site";
-import { formatMw, formatPercent } from "../utils/format";
+import { formatDateTime, formatKw, formatMw, formatPercent } from "../utils/format";
 
 const timeframeOptions: Timeframe[] = ["Today", "7 Days", "30 Days"];
 
 export function OverviewPage() {
-  const { loading, summary, sites, robots, activities } = useSolarData();
+  const { loading, summary, sites, activities, settings } = useSolarData();
   const [timeframe, setTimeframe] = useState<Timeframe>("Today");
-  const [selectedSite, setSelectedSite] = useState<SolarSite | null>(null);
-  const generationData = useMemo(() => generateGenerationSeries(timeframe), [timeframe]);
-  const prioritySite = useMemo(() => {
-    const activeRowTargetSiteIds = new Set(
-      robots
-        .filter((robot) => ["Cleaning", "Paused"].includes(robot.status) && robot.section.startsWith("Row"))
-        .map((robot) => robot.currentSiteId)
-    );
-    const actionableSites = sites.filter((site) => activeRowTargetSiteIds.has(site.id));
-    const candidates = actionableSites.length > 0 ? actionableSites : sites.filter((site) => site.health !== "Offline");
-
-    return candidates.reduce<SolarSite | null>(
-      (highest, site) => (!highest || site.powerLossPct > highest.powerLossPct ? site : highest),
-      null
-    );
-  }, [robots, sites]);
-  const prioritySections = useMemo(() => {
-    if (!prioritySite) {
-      return [];
-    }
-
-    return robots
-      .filter((robot) => robot.currentSiteId === prioritySite.id && ["Cleaning", "Paused"].includes(robot.status) && robot.section.startsWith("Row"))
-      .map((robot) => robot.section);
-  }, [prioritySite, robots]);
-  const prioritySiteLabel = prioritySite?.shortName ?? "highest-loss site";
-  const priorityTargetLabel =
-    prioritySections.length > 1
-      ? `Rows ${prioritySections.map((section) => section.replace(/^Row\s+/, "")).join(", ")}`
-      : prioritySections[0] ?? prioritySite?.name ?? "highest-loss array";
+  const [selectedSiteId, setSelectedSiteId] = useState<string | null>(null);
+  const selectedSite = sites.find((site) => site.id === selectedSiteId);
+  const { points: generationData, error: generationError } = useGeneration(timeframe);
+  const prioritySite = useMemo(() => sites.reduce<SolarSite | null>(
+    (highest, site) => site.powerLossPct !== null && site.powerLossPct > (highest?.powerLossPct ?? 0) ? site : highest,
+    null
+  ), [sites]);
 
   if (loading) {
     return <LoadingSkeleton />;
@@ -72,16 +49,14 @@ export function OverviewPage() {
         <StatCard
           title="Total Solar Sites"
           value={String(summary.totalSites)}
-          subtitle="North region portfolio"
-          trend="+2 commissioned"
+          subtitle="Registered sites"
           icon={Building2}
           tone="blue"
         />
         <StatCard
           title="Active Devices"
           value={String(summary.activeDevices)}
-          subtitle="ESP32, sensors, meters"
-          trend="97.4% online"
+          subtitle="Reporting devices"
           icon={BatteryCharging}
           tone="green"
         />
@@ -89,15 +64,13 @@ export function OverviewPage() {
           title="Current Power Generation"
           value={formatMw(summary.currentPowerMw)}
           subtitle="Across monitored sites"
-          trend="+4.8% vs hour ago"
           icon={Zap}
           tone="blue"
         />
         <StatCard
           title="Estimated Power Loss"
           value={formatPercent(summary.estimatedPowerLossPct)}
-          subtitle={priorityTargetLabel}
-          trend={`Clean ${prioritySiteLabel}`}
+          subtitle={prioritySite?.name ?? "Across monitored sites"}
           icon={CircleGauge}
           tone="amber"
         />
@@ -105,7 +78,6 @@ export function OverviewPage() {
           title="Active Alerts"
           value={String(summary.activeAlerts)}
           subtitle="Unresolved events"
-          trend="2 high severity"
           icon={AlertTriangle}
           tone={summary.activeAlerts > 0 ? "red" : "green"}
         />
@@ -113,7 +85,6 @@ export function OverviewPage() {
           title="Cleaning Robots Active"
           value={String(summary.cleaningRobotsActive)}
           subtitle="Autonomous sweepers"
-          trend="3 rows in progress"
           icon={Bot}
           tone="green"
         />
@@ -121,8 +92,8 @@ export function OverviewPage() {
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(320px,0.9fr)]">
         <ChartCard
-          title="Power Generation vs Expected Generation"
-          description="Expected generation follows irradiance and time-of-day; actual generation reflects soiling losses."
+          title="Energy Generation vs Expected"
+          description="Energy integrated from available meter samples in each interval."
           actions={
             <div className="flex rounded-lg border border-slate-200 bg-slate-50 p-1">
               {timeframeOptions.map((option) => (
@@ -140,6 +111,7 @@ export function OverviewPage() {
             </div>
           }
         >
+          {generationData.length === 0 ? <p className="text-sm text-slate-500">{generationError ?? "No meter samples in this period."}</p> : null}
           <div className="h-[360px]">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={generationData} margin={{ top: 10, right: 24, left: 0, bottom: 0 }}>
@@ -149,12 +121,12 @@ export function OverviewPage() {
                 <YAxis yAxisId="loss" orientation="right" tick={{ fontSize: 12 }} />
                 <Tooltip
                   formatter={(value, name) => [
-                    name === "lossPct"
+                    name === "Power Loss"
                       ? `${Number(value).toFixed(1)}%`
-                      : `${Number(value).toFixed(2)} ${timeframe === "Today" ? "MW" : "MWh"}`,
-                    name === "actualPower" ? "Actual Power" : name === "expectedPower" ? "Expected Power" : "Power Loss"
+                      : `${Number(value).toFixed(2)} MWh`,
+                    name
                   ]}
-                  labelFormatter={(label) => `Time: ${label}`}
+                  labelFormatter={(label) => String(label)}
                 />
                 <Legend />
                 <Line yAxisId="power" type="monotone" dataKey="expectedPower" name="Expected Power" stroke="#0f766e" strokeWidth={3} dot={false} />
@@ -168,30 +140,30 @@ export function OverviewPage() {
         <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-card">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-bold text-slate-950">Estimated Soiling Loss</h2>
-              <p className="mt-1 text-sm text-slate-500">Recoverable output from cleaning action</p>
+              <h2 className="text-base font-bold text-slate-950">Estimated Power Loss</h2>
+              <p className="mt-1 text-sm text-slate-500">Measured output compared with expected output</p>
             </div>
-            <StatusBadge status={`Clean ${prioritySiteLabel}`} />
           </div>
           <div className="mt-6 flex flex-col items-center">
             <div
               className="flex h-44 w-44 items-center justify-center rounded-full"
               style={{
-                background: `conic-gradient(#d97706 ${summary.estimatedPowerLossPct * 3.6}deg, #e2e8f0 0deg)`
+                background: `conic-gradient(#d97706 ${(summary.estimatedPowerLossPct ?? 0) * 3.6}deg, #e2e8f0 0deg)`
               }}
             >
               <div className="flex h-32 w-32 flex-col items-center justify-center rounded-full bg-white shadow-inner">
                 <span className="text-3xl font-bold text-slate-950">{formatPercent(summary.estimatedPowerLossPct)}</span>
-                <span className="text-xs font-semibold uppercase text-slate-500">Soiling Loss</span>
+                <span className="text-xs font-semibold uppercase text-slate-500">Power Loss</span>
               </div>
             </div>
           </div>
           <div className="mt-6 grid gap-3 text-sm">
-            <GaugeMetric label="Recoverable Power" value="356 kW" />
-            <GaugeMetric label="Clean Site" value={prioritySite?.name ?? "Highest-loss site"} />
-            <GaugeMetric label="Target Rows" value={priorityTargetLabel} />
-            <GaugeMetric label="Last Cleaned" value="3 days ago" />
-            <GaugeMetric label="Start By" value="Within 24 hours" />
+            <GaugeMetric label="Highest-loss site" value={prioritySite?.name ?? "—"} />
+            <GaugeMetric label="Estimated shortfall at site" value={formatKw(
+              prioritySite?.currentProductionMw != null && prioritySite.expectedProductionMw != null
+                ? Math.max(0, prioritySite.expectedProductionMw - prioritySite.currentProductionMw) * 1000 : null
+            )} />
+            <GaugeMetric label="Last cleaned" value={formatDateTime(prioritySite?.lastCleaning ?? null, settings.timezone)} />
           </div>
         </section>
       </div>
@@ -203,7 +175,7 @@ export function OverviewPage() {
               <button
                 key={site.id}
                 type="button"
-                onClick={() => setSelectedSite(site)}
+                onClick={() => setSelectedSiteId(site.id)}
                 className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-left transition hover:border-blue-300 hover:bg-blue-50"
               >
                 <div className="flex items-center justify-between gap-3">
@@ -224,7 +196,7 @@ export function OverviewPage() {
                             ? "bg-blue-500"
                             : "bg-emerald-500"
                     }`}
-                    style={{ width: `${Math.max(8, 100 - site.powerLossPct)}%` }}
+                    style={{ width: `${Math.max(8, 100 - (site.powerLossPct ?? 100))}%` }}
                   />
                 </div>
                 <p className="mt-3 flex items-center justify-between text-sm text-slate-600">
@@ -253,7 +225,7 @@ export function OverviewPage() {
                 />
                 <div>
                   <p className="text-sm font-semibold text-slate-800">{activity.message}</p>
-                  <p className="mt-1 text-xs text-slate-500">{activity.timestamp}</p>
+                  <p className="mt-1 text-xs text-slate-500">{formatDateTime(activity.timestamp, settings.timezone)}</p>
                 </div>
               </div>
             ))}
@@ -261,7 +233,7 @@ export function OverviewPage() {
         </section>
       </div>
 
-      <Drawer open={Boolean(selectedSite)} title={selectedSite?.name ?? "Site Detail"} onClose={() => setSelectedSite(null)}>
+      <Drawer open={Boolean(selectedSite)} title={selectedSite?.name ?? "Site Detail"} onClose={() => setSelectedSiteId(null)}>
         {selectedSite ? (
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
@@ -278,7 +250,7 @@ export function OverviewPage() {
                 Cleaning Status
               </div>
               <p className="text-sm leading-6 text-slate-600">
-                {selectedSite.cleaningStatus}. Last cleaned {selectedSite.lastCleaning}; next cleaning {selectedSite.nextCleaning}.
+                {selectedSite.cleaningStatus}. Last cleaned {formatDateTime(selectedSite.lastCleaning, settings.timezone)}; next cleaning {selectedSite.nextCleaning}.
               </p>
             </div>
           </div>

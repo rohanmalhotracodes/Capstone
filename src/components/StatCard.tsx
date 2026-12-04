@@ -4,7 +4,7 @@ interface StatCardProps {
   title: string;
   value: string;
   subtitle: string;
-  trend: string;
+  trend?: string;
   icon: LucideIcon;
   tone?: "blue" | "green" | "amber" | "red" | "slate";
 }
@@ -30,7 +30,7 @@ export function StatCard({ title, value, subtitle, trend, icon: Icon, tone = "bl
         </span>
       </div>
       <div className="mt-auto space-y-1.5 pt-4 text-sm">
-        <p className="break-words font-semibold leading-5 text-slate-700">{trend}</p>
+        {trend ? <p className="break-words font-semibold leading-5 text-slate-700">{trend}</p> : null}
         <p className="break-words leading-5 text-slate-500">{subtitle}</p>
       </div>
     </article>

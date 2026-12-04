@@ -1,20 +1,14 @@
-export function formatPercent(value: number): string {
-  return `${value.toFixed(1)}%`;
+export function formatMeasurement(value: number | null, unit = "", decimals?: number): string {
+  if (value === null) return "—";
+  return `${decimals === undefined ? value : value.toFixed(decimals)}${unit}`;
 }
 
-export function formatKw(value: number): string {
-  return `${value.toFixed(2)} kW`;
-}
+export const formatPercent = (value: number | null) => formatMeasurement(value, "%", 1);
+export const formatKw = (value: number | null) => formatMeasurement(value, " kW", 2);
+export const formatMw = (value: number | null) => formatMeasurement(value, " MW", 2);
 
-export function formatMw(value: number): string {
-  return `${value.toFixed(2)} MW`;
-}
-
-export function nowLabel(): string {
-  return new Date().toLocaleString([], {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit"
-  });
+export function formatDateTime(timestamp: string | null, timeZone?: string): string {
+  return timestamp ? new Date(timestamp).toLocaleString([], {
+    timeZone, month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"
+  }) : "—";
 }

@@ -7,7 +7,8 @@ export type AlertType =
   | "Cleaning Required"
   | "Low Robot Battery"
   | "Low Water Tank"
-  | "Emergency Stop";
+  | "Emergency Stop"
+  | "Robot Fault";
 
 export type AlertSeverity = "Critical" | "High" | "Medium" | "Low";
 export type AlertStatus = "New" | "Acknowledged" | "Resolved";

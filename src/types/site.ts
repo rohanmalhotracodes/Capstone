@@ -9,29 +9,29 @@ export interface SolarSite {
   panels: number;
   onlineDevices: number;
   totalDevices: number;
-  currentProductionMw: number;
-  expectedProductionMw: number;
-  powerLossPct: number;
+  currentProductionMw: number | null;
+  expectedProductionMw: number | null;
+  powerLossPct: number | null;
   cleaningStatus: string;
   weatherCondition: string;
   health: SiteHealth;
-  ambientTempC: number;
-  panelTempC: number;
-  humidityPct: number;
-  irradianceWm2: number;
-  windKph: number;
-  lastCleaning: string;
+  ambientTempC: number | null;
+  panelTempC: number | null;
+  humidityPct: number | null;
+  irradianceWm2: number | null;
+  windKph: number | null;
+  lastCleaning: string | null;
   nextCleaning: string;
   robotState: string;
-  waterTankPct: number;
-  cleaningProgressPct: number;
+  waterTankPct: number | null;
+  cleaningProgressPct: number | null;
 }
 
 export interface PortfolioSummary {
   totalSites: number;
   activeDevices: number;
-  currentPowerMw: number;
-  estimatedPowerLossPct: number;
+  currentPowerMw: number | null;
+  estimatedPowerLossPct: number | null;
   activeAlerts: number;
   cleaningRobotsActive: number;
 }

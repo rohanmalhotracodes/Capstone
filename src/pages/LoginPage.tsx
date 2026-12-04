@@ -1,8 +1,9 @@
 import { Lock, Mail, ShieldCheck, SunMedium } from "lucide-react";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import solarFieldImage from "../assets/solar-field-login.jpg";
 import { useAuth } from "../hooks/useAuth";
+import { api } from "../services/api";
 import { useToast } from "../hooks/useToast";
 
 interface LocationState {
@@ -10,30 +11,39 @@ interface LocationState {
 }
 
 export function LoginPage() {
-  const [email, setEmail] = useState("admin@solarsweeper.com");
-  const [password, setPassword] = useState("admin123");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState("");
+  const [demo, setDemo] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const { isAuthenticated, login } = useAuth();
   const { addToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const state = location.state as LocationState | null;
 
+  useEffect(() => {
+    api<{ mode: string }>("/health").then((health) => setDemo(health.mode === "demo")).catch(() => {});
+  }, []);
+
   if (isAuthenticated) {
     return <Navigate to="/dashboard" replace />;
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const ok = login(email, password, remember);
-    if (!ok) {
-      setError("Use admin@solarsweeper.com with password admin123 for the demo.");
-      return;
+    setError("");
+    setSubmitting(true);
+    try {
+      await login(email, password, remember);
+      addToast("Login successful", "Welcome to Solar Sweeper operations.", "success");
+      navigate(state?.from ?? "/dashboard", { replace: true });
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Sign-in failed");
+    } finally {
+      setSubmitting(false);
     }
-
-    addToast("Login successful", "Welcome to Solar Sweeper operations.", "success");
-    navigate(state?.from ?? "/dashboard", { replace: true });
   }
 
   return (
@@ -76,6 +86,7 @@ export function LoginPage() {
                   <input
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
+                    required
                     type="email"
                     className="ml-2 w-full min-w-0 bg-transparent text-sm outline-none"
                     autoComplete="email"
@@ -89,6 +100,7 @@ export function LoginPage() {
                   <input
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
+                    required
                     type="password"
                     className="ml-2 w-full min-w-0 bg-transparent text-sm outline-none"
                     autoComplete="current-password"
@@ -105,26 +117,22 @@ export function LoginPage() {
                   />
                   Remember me
                 </label>
-                <button
-                  type="button"
-                  onClick={() => addToast("Password reset", "A demo reset link would be sent by the backend.", "info")}
-                  className="font-semibold text-blue-700 hover:text-blue-800"
-                >
-                  Forgot password?
-                </button>
               </div>
               {error ? <p className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{error}</p> : null}
               <button
                 type="submit"
+                disabled={submitting}
                 className="w-full rounded-lg bg-blue-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/20 hover:bg-blue-700"
               >
-                Login
+                {submitting ? "Signing in…" : "Login"}
               </button>
             </form>
-            <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm leading-6 text-slate-600">
-              Demo credentials: <span className="font-semibold">admin@solarsweeper.com</span> /{" "}
-              <span className="font-semibold">admin123</span>
-            </div>
+            {demo ? (
+              <button type="button" onClick={() => { setEmail("admin@solarsweeper.com"); setPassword("admin123"); }}
+                className="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm font-semibold text-blue-700">
+                Fill demo credentials
+              </button>
+            ) : null}
           </div>
         </div>
       </section>

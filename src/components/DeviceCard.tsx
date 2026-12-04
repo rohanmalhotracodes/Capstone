@@ -1,3 +1,4 @@
+import { formatMeasurement } from "../utils/format";
 import { Battery, RadioTower, Router } from "lucide-react";
 import type { Device } from "../types/device";
 import { StatusBadge } from "./StatusBadge";
@@ -19,11 +20,11 @@ export function DeviceCard({ device }: { device: Device }) {
         </p>
         <p className="flex items-center gap-2">
           <Battery className="h-4 w-4 text-emerald-600" />
-          Battery: {device.batteryPct === null ? "Line powered" : `${device.batteryPct}%`}
+          Battery: {formatMeasurement(device.batteryPct, "%")}
         </p>
         <p className="flex items-center gap-2">
           <RadioTower className="h-4 w-4 text-slate-500" />
-          Signal: {device.signalStrengthPct}%
+          Signal: {formatMeasurement(device.signalStrengthPct, "%")}
         </p>
       </div>
     </article>

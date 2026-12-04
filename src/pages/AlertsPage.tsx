@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router-dom";
 import { CheckCircle2, Eye, Search, ShieldCheck } from "lucide-react";
 import { MouseEvent, useMemo, useState } from "react";
 import { AlertBadge } from "../components/AlertBadge";
@@ -6,6 +7,7 @@ import { Drawer } from "../components/Drawer";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { PageHeader } from "../components/PageHeader";
 import { StatusBadge } from "../components/StatusBadge";
+import { formatDateTime } from "../utils/format";
 import { useSolarData } from "../hooks/useSolarData";
 import type { AlertSeverity, AlertStatus, SolarAlert } from "../types/alert";
 
@@ -13,8 +15,12 @@ const severities: AlertSeverity[] = ["Critical", "High", "Medium", "Low"];
 const statuses: AlertStatus[] = ["New", "Acknowledged", "Resolved"];
 
 export function AlertsPage() {
-  const { loading, alerts, updateAlertStatus } = useSolarData();
-  const [query, setQuery] = useState("");
+  const { loading, alerts, settings, updateAlertStatus } = useSolarData();
+  const [params, setParams] = useSearchParams();
+  const query = params.get("q") ?? "";
+  function setQuery(value: string) {
+    setParams(value ? { q: value } : {}, { replace: true });
+  }
   const [severityFilter, setSeverityFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
   const [selectedAlert, setSelectedAlert] = useState<SolarAlert | null>(null);
@@ -22,7 +28,7 @@ export function AlertsPage() {
   const filtered = useMemo(() => {
     const search = query.trim().toLowerCase();
     return alerts.filter((alert) => {
-      const matchesSearch =
+      const matchesSearch = alert.id.toLowerCase().includes(search) ||
         alert.site.toLowerCase().includes(search) ||
         alert.device.toLowerCase().includes(search) ||
         alert.message.toLowerCase().includes(search) ||
@@ -39,7 +45,7 @@ export function AlertsPage() {
   }
 
   const columns: DataTableColumn<SolarAlert>[] = [
-    { header: "Timestamp", accessor: "timestamp" },
+    { header: "Timestamp", render: (row) => formatDateTime(row.timestamp, settings.timezone) },
     { header: "Site", accessor: "site" },
     { header: "Device", accessor: "device" },
     { header: "Message", accessor: "message" },
@@ -131,7 +137,7 @@ export function AlertsPage() {
               <StatusBadge status={selectedAlert.status} />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Detail label="Timestamp" value={selectedAlert.timestamp} />
+              <Detail label="Timestamp" value={formatDateTime(selectedAlert.timestamp, settings.timezone)} />
               <Detail label="Site" value={selectedAlert.site} />
               <Detail label="Device" value={selectedAlert.device} />
               <Detail label="Alert ID" value={selectedAlert.id} />

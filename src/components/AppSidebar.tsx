@@ -45,7 +45,7 @@ export function AppSidebar({ mobileOpen, onCloseMobile }: AppSidebarProps) {
         onClick={onCloseMobile}
       />
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 transform flex-col bg-navy-900 text-white shadow-2xl transition-transform lg:static lg:translate-x-0 ${
+        className={`print:hidden fixed inset-y-0 left-0 z-40 flex w-72 transform flex-col bg-navy-900 text-white shadow-2xl transition-transform lg:static lg:translate-x-0 ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -89,7 +89,7 @@ export function AppSidebar({ mobileOpen, onCloseMobile }: AppSidebarProps) {
               AS
             </div>
             <div className="min-w-0">
-              <p className="truncate text-sm font-bold">{user?.name ?? "Demo Operator"}</p>
+              <p className="truncate text-sm font-bold">{user?.name ?? "Operator"}</p>
               <p className="truncate text-xs text-slate-300">{user?.role ?? "Operations Lead"}</p>
             </div>
           </div>

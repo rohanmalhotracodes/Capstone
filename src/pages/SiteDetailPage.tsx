@@ -8,15 +8,17 @@ import { EmptyState } from "../components/EmptyState";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { PageHeader } from "../components/PageHeader";
 import { StatusBadge } from "../components/StatusBadge";
-import { generateGenerationSeries } from "../data/generation";
+import { useGeneration } from "../hooks/useGeneration";
 import { useSolarData } from "../hooks/useSolarData";
 import type { SolarAlert } from "../types/alert";
 import type { Device } from "../types/device";
-import { formatMw, formatPercent } from "../utils/format";
+import { formatDateTime, formatMeasurement, formatMw, formatPercent } from "../utils/format";
 
 export function SiteDetailPage() {
   const { siteId } = useParams();
-  const { loading, sites, devices, alerts } = useSolarData();
+  const { loading, sites, devices, alerts, settings } = useSolarData();
+
+  const { points: chartData, error: generationError } = useGeneration("Today", siteId);
 
   if (loading) {
     return <LoadingSkeleton />;
@@ -29,26 +31,25 @@ export function SiteDetailPage() {
       <EmptyState
         icon={PanelsTopLeft}
         title="Site not found"
-        description="The requested solar site is not available in the mock data set."
+        description="The requested solar site is not available in the site registry."
       />
     );
   }
 
   const siteDevices = devices.filter((device) => device.siteId === site.id);
   const siteAlerts = alerts.filter((alert) => alert.siteId === site.id).slice(0, 5);
-  const chartData = generateGenerationSeries("Today");
 
   const deviceColumns: DataTableColumn<Device>[] = [
     { header: "Device ID", accessor: "id" },
     { header: "Device Type", accessor: "type" },
     { header: "Status", render: (row) => <StatusBadge status={row.status} /> },
-    { header: "Last Seen", accessor: "lastSeen" },
+    { header: "Last Seen", render: (row) => formatDateTime(row.lastSeen, settings.timezone) },
     { header: "Firmware", accessor: "firmwareVersion" },
-    { header: "Signal", render: (row) => `${row.signalStrengthPct}%` }
+    { header: "Signal", render: (row) => formatMeasurement(row.signalStrengthPct, "%") }
   ];
 
   const alertColumns: DataTableColumn<SolarAlert>[] = [
-    { header: "Timestamp", accessor: "timestamp" },
+    { header: "Timestamp", render: (row) => formatDateTime(row.timestamp, settings.timezone) },
     { header: "Device", accessor: "device" },
     { header: "Message", accessor: "message" },
     { header: "Severity", render: (row) => <StatusBadge status={row.severity} /> },
@@ -75,7 +76,7 @@ export function SiteDetailPage() {
         <Metric icon={Zap} label="Installed Capacity" value={formatMw(site.capacityMw)} />
         <Metric icon={Gauge} label="Current Generation" value={formatMw(site.currentProductionMw)} />
         <Metric icon={PanelsTopLeft} label="Expected Generation" value={formatMw(site.expectedProductionMw)} />
-        <Metric icon={Thermometer} label="Efficiency" value={formatPercent(100 - site.powerLossPct)} />
+        <Metric icon={Thermometer} label="Efficiency" value={formatPercent(site.powerLossPct === null ? null : 100 - site.powerLossPct)} />
         <Metric icon={CloudSun} label="Estimated Power Loss" value={formatPercent(site.powerLossPct)} />
         <Metric icon={PanelsTopLeft} label="Panels" value={site.panels.toLocaleString()} />
         <Metric icon={Bot} label="Device Status" value={`${site.onlineDevices}/${site.totalDevices} online`} />
@@ -84,13 +85,14 @@ export function SiteDetailPage() {
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(320px,0.8fr)]">
         <ChartCard title="Generation Chart" description="Actual vs expected generation across the current day.">
+          {chartData.length === 0 ? <p className="text-sm text-slate-500">{generationError ?? "No meter samples today."}</p> : null}
           <div className="h-80">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={chartData} margin={{ top: 10, right: 24, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                 <XAxis dataKey="time" tick={{ fontSize: 12 }} />
                 <YAxis tick={{ fontSize: 12 }} />
-                <Tooltip formatter={(value) => `${Number(value).toFixed(2)} MW`} />
+                <Tooltip formatter={(value) => `${Number(value).toFixed(2)} MWh`} />
                 <Legend />
                 <Line type="monotone" dataKey="expectedPower" name="Expected" stroke="#059669" strokeWidth={3} dot={false} />
                 <Line type="monotone" dataKey="actualPower" name="Actual" stroke="#2563eb" strokeWidth={3} dot={false} />
@@ -102,11 +104,11 @@ export function SiteDetailPage() {
         <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-card">
           <h2 className="text-base font-bold text-slate-950">Environmental Conditions</h2>
           <div className="mt-4 grid gap-3">
-            <Condition icon={Thermometer} label="Ambient Temperature" value={`${site.ambientTempC} C`} />
-            <Condition icon={Thermometer} label="Panel Temperature" value={`${site.panelTempC} C`} />
-            <Condition icon={Droplets} label="Humidity" value={`${site.humidityPct}%`} />
-            <Condition icon={CloudSun} label="Irradiance" value={`${site.irradianceWm2} W/m2`} />
-            <Condition icon={Wind} label="Wind Speed" value={`${site.windKph} kph`} />
+            <Condition icon={Thermometer} label="Ambient Temperature" value={formatMeasurement(site.ambientTempC, " °C")} />
+            <Condition icon={Thermometer} label="Panel Temperature" value={formatMeasurement(site.panelTempC, " °C")} />
+            <Condition icon={Droplets} label="Humidity" value={formatMeasurement(site.humidityPct, "%")} />
+            <Condition icon={CloudSun} label="Irradiance" value={formatMeasurement(site.irradianceWm2, " W/m²")} />
+            <Condition icon={Wind} label="Wind Speed" value={formatMeasurement(site.windKph, " kph")} />
           </div>
         </section>
       </div>
@@ -115,17 +117,17 @@ export function SiteDetailPage() {
         <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-card">
           <h2 className="text-base font-bold text-slate-950">Cleaning Status</h2>
           <div className="mt-4 space-y-3">
-            <Condition icon={Bot} label="Last Cleaning" value={site.lastCleaning} />
+            <Condition icon={Bot} label="Last Cleaning" value={formatDateTime(site.lastCleaning, settings.timezone)} />
             <Condition icon={Bot} label="Next Scheduled Cleaning" value={site.nextCleaning} />
             <Condition icon={Bot} label="Robot State" value={site.robotState} />
-            <Condition icon={Droplets} label="Water Tank" value={`${site.waterTankPct}%`} />
+            <Condition icon={Droplets} label="Water Tank" value={formatMeasurement(site.waterTankPct, "%")} />
             <div>
               <div className="mb-2 flex justify-between text-sm font-semibold text-slate-700">
                 <span>Current Cleaning Progress</span>
                 <span>{site.cleaningProgressPct}%</span>
               </div>
               <div className="h-2 rounded-full bg-slate-100">
-                <div className="h-2 rounded-full bg-blue-600" style={{ width: `${site.cleaningProgressPct}%` }} />
+                <div className="h-2 rounded-full bg-blue-600" style={{ width: formatMeasurement(site.cleaningProgressPct, "%") }} />
               </div>
             </div>
           </div>

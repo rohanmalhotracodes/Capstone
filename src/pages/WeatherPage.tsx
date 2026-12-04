@@ -1,3 +1,4 @@
+import { formatMeasurement } from "../utils/format";
 import { CloudSun, Droplets, Gauge, Sparkles } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -38,7 +39,7 @@ export function WeatherPage() {
       {selectedWeather ? (
         <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(320px,0.8fr)]">
           <ChartCard
-            title="7-Day Forecast"
+            title="Site Forecast"
             description={`${selectedWeather.site} forecast with cloud cover, rain probability, and solar irradiance estimate.`}
           >
             <div className="h-80">
@@ -69,7 +70,7 @@ export function WeatherPage() {
             <div className="mt-5 grid gap-3">
               <WeatherMetric icon={CloudSun} label="Condition" value={selectedWeather.condition} />
               <WeatherMetric icon={Droplets} label="Humidity" value={`${selectedWeather.humidityPct}%`} />
-              <WeatherMetric icon={Gauge} label="Solar Irradiance" value={`${selectedWeather.irradianceWm2} W/m2`} />
+              <WeatherMetric icon={Gauge} label="Solar Irradiance" value={formatMeasurement(selectedWeather.irradianceWm2, " W/m²")} />
             </div>
             <div className="mt-5 h-44">
               <ResponsiveContainer width="100%" height="100%">
@@ -83,7 +84,7 @@ export function WeatherPage() {
             </div>
           </section>
         </div>
-      ) : null}
+      ) : <p className="text-sm text-slate-600">Weather is unavailable for the registered sites.</p>}
     </div>
   );
 }

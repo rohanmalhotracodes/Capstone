@@ -1,3 +1,5 @@
+import { useSearchParams } from "react-router-dom";
+import { formatDateTime, formatMeasurement } from "../utils/format";
 import { Battery, Cpu, RadioTower, Search } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -14,8 +16,12 @@ const deviceStatuses: DeviceStatus[] = ["Online", "Offline", "Warning", "Cleanin
 const deviceTypes: DeviceType[] = ["ESP32 Controller", "Energy Meter", "Temperature Sensor", "Irradiance Sensor", "Solar Sweeper Robot"];
 
 export function DevicesPage() {
-  const { loading, devices } = useSolarData();
-  const [query, setQuery] = useState("");
+  const { loading, devices, settings } = useSolarData();
+  const [params, setParams] = useSearchParams();
+  const query = params.get("q") ?? "";
+  function setQuery(value: string) {
+    setParams(value ? { q: value } : {}, { replace: true });
+  }
   const [statusFilter, setStatusFilter] = useState("All");
   const [typeFilter, setTypeFilter] = useState("All");
   const [selectedDevice, setSelectedDevice] = useState<Device | null>(null);
@@ -38,10 +44,10 @@ export function DevicesPage() {
     { header: "Site", accessor: "siteName" },
     { header: "Device Type", accessor: "type" },
     { header: "Status", render: (row) => <StatusBadge status={row.status} /> },
-    { header: "Last Seen", accessor: "lastSeen" },
+    { header: "Last Seen", render: (row) => formatDateTime(row.lastSeen, settings.timezone) },
     { header: "Firmware Version", accessor: "firmwareVersion" },
-    { header: "Battery", render: (row) => (row.batteryPct === null ? "Line powered" : `${row.batteryPct}%`) },
-    { header: "Signal Strength", render: (row) => `${row.signalStrengthPct}%` }
+    { header: "Battery", render: (row) => (formatMeasurement(row.batteryPct, "%")) },
+    { header: "Signal Strength", render: (row) => formatMeasurement(row.signalStrengthPct, "%") }
   ];
 
   if (loading) {
@@ -52,7 +58,7 @@ export function DevicesPage() {
     <div>
       <PageHeader
         title="Devices"
-        description="Status inventory for ESP32 controllers, energy meters, environmental sensors, irradiance sensors, and Solar Sweeper robots."
+        description="Inventory of registered robot controllers and solar meters."
       />
       <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-card">
         <div className="grid gap-3 lg:grid-cols-[minmax(240px,1fr)_220px_220px]">
@@ -101,8 +107,8 @@ export function DevicesPage() {
             <DeviceCard device={selectedDevice} />
             <div className="grid gap-3 sm:grid-cols-3">
               <Detail icon={Cpu} label="Firmware" value={selectedDevice.firmwareVersion} />
-              <Detail icon={Battery} label="Battery" value={selectedDevice.batteryPct === null ? "Line powered" : `${selectedDevice.batteryPct}%`} />
-              <Detail icon={RadioTower} label="Signal" value={`${selectedDevice.signalStrengthPct}%`} />
+              <Detail icon={Battery} label="Battery" value={formatMeasurement(selectedDevice.batteryPct, "%")} />
+              <Detail icon={RadioTower} label="Signal" value={formatMeasurement(selectedDevice.signalStrengthPct, "%")} />
             </div>
             <div className="rounded-lg border border-slate-200 p-4">
               <h3 className="font-bold text-slate-950">Diagnostic Notes</h3>

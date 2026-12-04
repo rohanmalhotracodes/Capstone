@@ -1,5 +1,5 @@
 import { Download, Filter, RefreshCcw, Search } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Drawer } from "../components/Drawer";
 import { DataTable, type DataTableColumn } from "../components/DataTable";
 import { LiveIndicator } from "../components/LiveIndicator";
@@ -9,8 +9,7 @@ import { StatusBadge } from "../components/StatusBadge";
 import { TelemetryChart } from "../components/TelemetryChart";
 import { useSolarData } from "../hooks/useSolarData";
 import { useToast } from "../hooks/useToast";
-import { telemetryService } from "../services/telemetryService";
-import { MockTelemetryStream } from "../services/websocketService";
+import { api } from "../services/api";
 import type { TelemetryHistoryPoint, TelemetryReading, TelemetryStatus } from "../types/telemetry";
 import { exportCsv } from "../utils/csv";
 import { formatKw, formatPercent } from "../utils/format";
@@ -18,52 +17,40 @@ import { formatKw, formatPercent } from "../utils/format";
 const pageSize = 8;
 
 export function TelemetryPage() {
-  const { loading, telemetry, sites, updateTelemetryReading } = useSolarData();
+  const { loading, telemetry: liveReadings, sites, connected, settings } = useSolarData();
   const { addToast } = useToast();
   const [query, setQuery] = useState("");
   const [siteFilter, setSiteFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
-  const [autoRefresh, setAutoRefresh] = useState(true);
-  const [connected, setConnected] = useState(false);
+  const [frozenReadings, setFrozenReadings] = useState<TelemetryReading[] | null>(null);
+  const telemetry = frozenReadings ?? liveReadings;
   const [page, setPage] = useState(1);
   const [selectedReadingId, setSelectedReadingId] = useState<string | null>(null);
   const [history, setHistory] = useState<TelemetryHistoryPoint[]>([]);
-  const readingsRef = useRef(telemetry);
-
-  useEffect(() => {
-    readingsRef.current = telemetry;
-  }, [telemetry]);
-
-  useEffect(() => {
-    if (!autoRefresh) {
-      setConnected(false);
-      return;
-    }
-
-    const stream = new MockTelemetryStream(() => readingsRef.current, updateTelemetryReading, setConnected);
-    stream.start();
-    return () => stream.stop();
-  }, [autoRefresh, updateTelemetryReading]);
-
+  const [historyError, setHistoryError] = useState("");
   const selectedReading = selectedReadingId ? telemetry.find((reading) => reading.id === selectedReadingId) ?? null : null;
+  const readingId = selectedReading?.id;
+  const readingTimestamp = selectedReading?.timestamp;
 
   useEffect(() => {
-    let active = true;
-    if (!selectedReading) {
+    const controller = new AbortController();
+    if (!readingId) {
       setHistory([]);
       return;
     }
-
-    telemetryService.getTelemetryHistory(selectedReading).then((data) => {
-      if (active) {
-        setHistory(data);
-      }
-    });
-
-    return () => {
-      active = false;
-    };
-  }, [selectedReading]);
+    setHistoryError("");
+    api<TelemetryHistoryPoint[]>(`/telemetry/${encodeURIComponent(readingId)}/history`, { signal: controller.signal })
+      .then((data) => setHistory(data.map((point) => ({
+        ...point, time: new Date(point.time).toLocaleTimeString([], { timeZone: settings.timezone })
+      }))))
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setHistory([]);
+          setHistoryError(error.message);
+        }
+      });
+    return () => controller.abort();
+  }, [readingId, readingTimestamp, settings.timezone]);
 
   const statuses = useMemo<TelemetryStatus[]>(() => ["Normal", "Warning", "Critical", "Offline", "Cleaning"], []);
 
@@ -88,7 +75,7 @@ export function TelemetryPage() {
   const paginated = filtered.slice((page - 1) * pageSize, page * pageSize);
 
   const columns: DataTableColumn<TelemetryReading>[] = [
-    { header: "Timestamp", render: (row) => new Date(row.timestamp).toLocaleTimeString() },
+    { header: "Timestamp", render: (row) => new Date(row.timestamp).toLocaleTimeString([], { timeZone: settings.timezone }) },
     { header: "Site", accessor: "site" },
     { header: "Device", accessor: "device" },
     { header: "Voltage", render: (row) => `${row.voltage.toFixed(1)} V` },
@@ -134,7 +121,7 @@ export function TelemetryPage() {
         description="Live telemetry stream for voltage, current, panel temperature, irradiance, efficiency, and power-loss detection."
         actions={
           <>
-            <LiveIndicator live={connected} />
+            <LiveIndicator live={connected && !frozenReadings} label={frozenReadings ? "Paused" : undefined} />
             <button
               type="button"
               onClick={handleExport}
@@ -186,8 +173,8 @@ export function TelemetryPage() {
             </span>
             <input
               type="checkbox"
-              checked={autoRefresh}
-              onChange={(event) => setAutoRefresh(event.target.checked)}
+              checked={!frozenReadings}
+              onChange={(event) => setFrozenReadings(event.target.checked ? null : liveReadings)}
               className="h-4 w-4 rounded border-slate-300 text-blue-600"
             />
           </label>
@@ -234,7 +221,8 @@ export function TelemetryPage() {
               <DetailMetric label="Power Loss" value={formatPercent(selectedReading.powerLossPct)} />
               <DetailMetric label="Status" value={selectedReading.status} />
             </div>
-            <TelemetryChart data={history} />
+            {historyError ? <p role="status">{historyError}</p> : null}
+          <TelemetryChart data={history} />
           </div>
         ) : null}
       </Drawer>

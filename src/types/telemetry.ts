@@ -13,8 +13,8 @@ export interface TelemetryReading {
   panelTempC: number;
   ambientTempC: number;
   irradianceWm2: number;
-  efficiencyPct: number;
-  powerLossPct: number;
+  efficiencyPct: number | null;
+  powerLossPct: number | null;
   status: TelemetryStatus;
 }
 
@@ -24,5 +24,5 @@ export interface TelemetryHistoryPoint {
   current: number;
   powerKw: number;
   panelTempC: number;
-  powerLossPct: number;
+  powerLossPct: number | null;
 }
